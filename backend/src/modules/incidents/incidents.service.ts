@@ -4,10 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { existsSync } from 'node:fs'
-import path from 'node:path'
 import { PrismaService } from '../../database/prisma.service.js'
-import { UPLOADS_ROOT } from '../../common/storage/evidence-storage.js'
+import { readEvidenceFile } from '../../common/storage/evidence-storage.js'
 import { generateIncidentCode } from '../../common/utils/code-generator.js'
 import type { AuthUser } from '../../common/types/auth-user.js'
 import type { CreateIncidentDto } from './dto/create-incident.dto.js'
@@ -598,15 +596,12 @@ export class IncidentsService {
     })
     if (!evidence) throw new NotFoundException('Evidencia no encontrada')
 
-    const absolutePath = path.resolve(UPLOADS_ROOT, evidence.fileKey)
-    if (
-      !absolutePath.startsWith(UPLOADS_ROOT + path.sep) ||
-      !existsSync(absolutePath)
-    ) {
+    const buffer = await readEvidenceFile(evidence.fileKey)
+    if (!buffer) {
       throw new NotFoundException('El archivo de la evidencia no está disponible')
     }
     return {
-      path: absolutePath,
+      buffer,
       mimeType: evidence.mimeType,
       originalName: evidence.originalName,
     }

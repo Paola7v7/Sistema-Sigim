@@ -9,7 +9,6 @@ import {
   Res,
   StreamableFile,
 } from '@nestjs/common'
-import { createReadStream } from 'node:fs'
 import type { Response } from 'express'
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger'
 import { IncidentsService } from './incidents.service.js'
@@ -67,7 +66,7 @@ export class IncidentsController {
       'Content-Type': file.mimeType,
       'Content-Disposition': `inline; filename="${encodeURIComponent(file.originalName)}"`,
     })
-    return new StreamableFile(createReadStream(file.path))
+    return new StreamableFile(file.buffer)
   }
 
   @Post()

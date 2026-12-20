@@ -1,4 +1,3 @@
-import { unlink } from 'node:fs/promises'
 import {
   Body,
   Controller,
@@ -36,16 +35,8 @@ export class CitizenReportsController {
     @CurrentUser() user: AuthUser,
     @UploadedFiles() files?: Express.Multer.File[],
   ) {
-    const uploaded = files ?? []
-    try {
-      return {
-        data: await this.citizenReportsService.create(dto, uploaded, user.id),
-      }
-    } catch (error) {
-      await Promise.all(
-        uploaded.map((file) => unlink(file.path).catch(() => undefined)),
-      )
-      throw error
+    return {
+      data: await this.citizenReportsService.create(dto, files ?? [], user.id),
     }
   }
 

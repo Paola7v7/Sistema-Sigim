@@ -1,17 +1,19 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common'
-import path from 'node:path'
 import { PrismaService } from '../../database/prisma.service.js'
 import {
   generateIncidentCode,
   randomTrackingCode,
 } from '../../common/utils/code-generator.js'
-import { UPLOADS_ROOT } from '../../common/storage/evidence-storage.js'
+import {
+  deleteEvidenceFiles,
+  saveEvidenceFile,
+} from '../../common/storage/evidence-storage.js'
 import type { CreateCitizenReportDto } from './dto/create-citizen-report.dto.js'
 import { IncidentPriorityService } from '../priority/incident-priority.service.js'
 import { NotificationsService } from '../notifications/notifications.service.js'
 
 interface UploadedEvidence {
-  path: string
+  buffer: Buffer
   originalname: string
   mimetype: string
   size: number
@@ -97,7 +99,9 @@ export class CitizenReportsService {
       longitude: dto.longitude,
     })
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    const uploadedKeys: string[] = []
+    const result = await this.prisma
+      .$transaction(async (tx) => {
       const report = await tx.incidentReport.create({
         data: {
           trackingCode,
@@ -142,18 +146,19 @@ export class CitizenReportsService {
       await this.priorityEngine.persist(tx, incident.id, outcome)
 
       if (files.length > 0) {
-        await tx.incidentEvidence.createMany({
-          data: files.map((file) => ({
+        const evidenceData = []
+        for (const file of files) {
+          const fileKey = await saveEvidenceFile(file)
+          uploadedKeys.push(fileKey)
+          evidenceData.push({
             reportId: report.id,
-            fileKey: path
-              .relative(UPLOADS_ROOT, file.path)
-              .split(path.sep)
-              .join('/'),
+            fileKey,
             originalName: file.originalname,
             mimeType: file.mimetype,
             sizeBytes: file.size,
-          })),
-        })
+          })
+        }
+        await tx.incidentEvidence.createMany({ data: evidenceData })
       }
 
       await tx.incidentHistory.create({
@@ -177,6 +182,10 @@ export class CitizenReportsService {
         preliminaryPriority: outcome.suggestedPriority,
         emergencyWarning: outcome.emergencyWarning,
       }
+    })
+    .catch(async (error) => {
+      await deleteEvidenceFiles(uploadedKeys)
+      throw error
     })
 
     await this.notifications.notifyRoles(['ADMIN', 'SUPERVISOR'], {
