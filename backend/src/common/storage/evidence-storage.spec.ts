@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { upload, download, remove } = vi.hoisted(() => ({
@@ -21,6 +22,19 @@ const ENV_KEYS = [
   'SUPABASE_SERVICE_ROLE_KEY',
   'SUPABASE_EVIDENCE_BUCKET',
 ] as const
+
+async function createImage(width = 3000, height = 2000): Promise<Buffer> {
+  return sharp({
+    create: {
+      width,
+      height,
+      channels: 3,
+      background: { r: 200, g: 30, b: 30 },
+    },
+  })
+    .jpeg()
+    .toBuffer()
+}
 
 describe('evidence-storage', () => {
   const originalEnv: Record<string, string | undefined> = {}
@@ -47,17 +61,37 @@ describe('evidence-storage', () => {
     rmSync(uploadDir, { recursive: true, force: true })
   })
 
-  it('guarda y lee en disco local cuando no hay credenciales de Supabase', async () => {
+  it('optimiza la imagen a WebP redimensionado antes de guardarla', async () => {
     const storage = await import('./evidence-storage.js')
-    const buffer = Buffer.from('png-data')
-    const key = await storage.saveEvidenceFile({ buffer, mimetype: 'image/png' })
-    expect(key).toMatch(/^evidence\/[0-9a-f-]+\.png$/)
-    await expect(storage.readEvidenceFile(key)).resolves.toEqual(buffer)
+    const original = await createImage()
+    const stored = await storage.saveEvidenceFile({
+      buffer: original,
+      mimetype: 'image/jpeg',
+    })
+    expect(stored.fileKey).toMatch(/^evidence\/[0-9a-f-]+\.webp$/)
+    expect(stored.mimeType).toBe('image/webp')
+    const saved = await storage.readEvidenceFile(stored.fileKey)
+    expect(saved).not.toBeNull()
+    const metadata = await sharp(saved!).metadata()
+    expect(metadata.format).toBe('webp')
+    expect(metadata.width).toBeLessThanOrEqual(1920)
+    expect(saved!.length).toBeLessThan(original.length)
+    expect(stored.sizeBytes).toBe(saved!.length)
   })
 
   it('rechaza claves fuera del directorio de uploads en modo local', async () => {
     const storage = await import('./evidence-storage.js')
     await expect(storage.readEvidenceFile('../secret.txt')).resolves.toBeNull()
+  })
+
+  it('rechaza un archivo que no es una imagen válida', async () => {
+    const storage = await import('./evidence-storage.js')
+    await expect(
+      storage.saveEvidenceFile({
+        buffer: Buffer.from('no soy una imagen'),
+        mimetype: 'image/png',
+      }),
+    ).rejects.toThrow('no es válida')
   })
 
   it('sube y descarga desde Supabase Storage cuando está configurado', async () => {
@@ -66,17 +100,21 @@ describe('evidence-storage', () => {
     process.env.SUPABASE_EVIDENCE_BUCKET = 'evidence-test'
     upload.mockResolvedValue({ data: { path: 'x' }, error: null })
     download.mockResolvedValue({
-      data: new Blob([Buffer.from('jpg-data')]),
+      data: new Blob([Buffer.from('webp-data')]),
       error: null,
     })
     const storage = await import('./evidence-storage.js')
-    const buffer = Buffer.from('jpg-data')
-    const key = await storage.saveEvidenceFile({ buffer, mimetype: 'image/jpeg' })
-    expect(key).toMatch(/^evidence\/[0-9a-f-]+\.jpg$/)
-    expect(upload).toHaveBeenCalledWith(key, buffer, {
-      contentType: 'image/jpeg',
+    const stored = await storage.saveEvidenceFile({
+      buffer: await createImage(100, 100),
+      mimetype: 'image/png',
     })
-    await expect(storage.readEvidenceFile(key)).resolves.toEqual(buffer)
+    expect(stored.fileKey).toMatch(/^evidence\/[0-9a-f-]+\.webp$/)
+    expect(upload).toHaveBeenCalledWith(stored.fileKey, expect.any(Buffer), {
+      contentType: 'image/webp',
+    })
+    await expect(storage.readEvidenceFile(stored.fileKey)).resolves.toEqual(
+      Buffer.from('webp-data'),
+    )
   })
 
   it('propaga el error si la subida a Supabase falla', async () => {
@@ -88,7 +126,10 @@ describe('evidence-storage', () => {
     })
     const storage = await import('./evidence-storage.js')
     await expect(
-      storage.saveEvidenceFile({ buffer: Buffer.from('x'), mimetype: 'image/png' }),
+      storage.saveEvidenceFile({
+        buffer: await createImage(100, 100),
+        mimetype: 'image/png',
+      }),
     ).rejects.toThrow('bucket not found')
   })
 })

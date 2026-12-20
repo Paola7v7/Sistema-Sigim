@@ -148,14 +148,14 @@ export class CitizenReportsService {
       if (files.length > 0) {
         const evidenceData = []
         for (const file of files) {
-          const fileKey = await saveEvidenceFile(file)
-          uploadedKeys.push(fileKey)
+          const stored = await saveEvidenceFile(file)
+          uploadedKeys.push(stored.fileKey)
           evidenceData.push({
             reportId: report.id,
-            fileKey,
+            fileKey: stored.fileKey,
             originalName: file.originalname,
-            mimeType: file.mimetype,
-            sizeBytes: file.size,
+            mimeType: stored.mimeType,
+            sizeBytes: stored.sizeBytes,
           })
         }
         await tx.incidentEvidence.createMany({ data: evidenceData })

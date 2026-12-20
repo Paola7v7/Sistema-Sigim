@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import multer from 'multer'
+import sharp from 'sharp'
 import { FilesInterceptor } from '@nestjs/platform-express'
 import { BadRequestException } from '@nestjs/common'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
@@ -9,11 +10,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 export const UPLOADS_ROOT = path.resolve(process.env.UPLOAD_DIR ?? 'uploads')
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp'])
-const EXTENSIONS: Record<string, string> = {
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'image/webp': '.webp',
-}
+const MAX_DIMENSION = 1920
+const WEBP_QUALITY = 80
 
 type NestMulterOptions = NonNullable<Parameters<typeof FilesInterceptor>[2]>
 
@@ -59,31 +57,52 @@ function evidenceBucket(): string {
   return process.env.SUPABASE_EVIDENCE_BUCKET ?? 'evidence'
 }
 
-function evidenceObjectKey(mimetype: string): string {
-  return `evidence/${randomUUID()}${EXTENSIONS[mimetype] ?? ''}`
+export interface StoredEvidence {
+  fileKey: string
+  mimeType: string
+  sizeBytes: number
+}
+
+/** Resizes to fit MAX_DIMENSION and converts to WebP to keep evidences light. */
+async function optimizeImage(buffer: Buffer): Promise<Buffer> {
+  try {
+    return await sharp(buffer)
+      .rotate()
+      .resize({
+        width: MAX_DIMENSION,
+        height: MAX_DIMENSION,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .webp({ quality: WEBP_QUALITY })
+      .toBuffer()
+  } catch {
+    throw new BadRequestException('La imagen no es válida o está dañada')
+  }
 }
 
 /**
- * Persists one evidence file and returns its storage key.
+ * Persists one evidence file (optimized to WebP) and returns its storage data.
  * Uses Supabase Storage when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set,
  * otherwise the local uploads directory (development only).
  */
 export async function saveEvidenceFile(
   file: UploadedEvidenceFile,
-): Promise<string> {
-  const key = evidenceObjectKey(file.mimetype)
+): Promise<StoredEvidence> {
+  const optimized = await optimizeImage(file.buffer)
+  const fileKey = `evidence/${randomUUID()}.webp`
   const supabase = getSupabaseClient()
   if (!supabase) {
-    const absolutePath = path.resolve(UPLOADS_ROOT, key)
+    const absolutePath = path.resolve(UPLOADS_ROOT, fileKey)
     mkdirSync(path.dirname(absolutePath), { recursive: true })
-    writeFileSync(absolutePath, file.buffer)
-    return key
+    writeFileSync(absolutePath, optimized)
+    return { fileKey, mimeType: 'image/webp', sizeBytes: optimized.length }
   }
   const { error } = await supabase.storage
     .from(evidenceBucket())
-    .upload(key, file.buffer, { contentType: file.mimetype })
+    .upload(fileKey, optimized, { contentType: 'image/webp' })
   if (error) throw new Error(`No se pudo subir la evidencia: ${error.message}`)
-  return key
+  return { fileKey, mimeType: 'image/webp', sizeBytes: optimized.length }
 }
 
 /** Reads an evidence file by key; null when it does not exist. */
