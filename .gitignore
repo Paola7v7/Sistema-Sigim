@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+
+# Builds
+dist/
+build/
+coverage/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+
+# Prisma generated
+backend/src/generated/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Uploads (evidencias locales de desarrollo)
+backend/uploads/
+
+# Test output
+frontend/test-results/
+backend/test-results/
+
+*.tsbuildinfo
+
+# Gentle AI local artifacts
+.atl/
+
+# Local-only docs and ODD task logs
+odd/
+documentation/

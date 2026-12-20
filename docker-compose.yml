@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: sigim-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sigim
+      POSTGRES_PASSWORD: sigim
+      POSTGRES_DB: sigim
+    ports:
+      - '5432:5432'
+    volumes:
+      - sigim_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U sigim -d sigim']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  sigim_pgdata:

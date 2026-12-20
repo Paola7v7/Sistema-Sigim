@@ -1,0 +1,236 @@
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common'
+import path from 'node:path'
+import { PrismaService } from '../../database/prisma.service.js'
+import {
+  generateIncidentCode,
+  randomTrackingCode,
+} from '../../common/utils/code-generator.js'
+import { UPLOADS_ROOT } from '../../common/storage/evidence-storage.js'
+import type { CreateCitizenReportDto } from './dto/create-citizen-report.dto.js'
+import { IncidentPriorityService } from '../priority/incident-priority.service.js'
+import { NotificationsService } from '../notifications/notifications.service.js'
+
+interface UploadedEvidence {
+  path: string
+  originalname: string
+  mimetype: string
+  size: number
+}
+
+@Injectable()
+export class CitizenReportsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly priorityEngine: IncidentPriorityService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  private async generateTrackingCode(): Promise<string> {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const code = randomTrackingCode()
+      const exists = await this.prisma.incidentReport.findUnique({
+        where: { trackingCode: code },
+      })
+      if (!exists) return code
+    }
+    throw new Error('No se pudo generar un código de seguimiento único')
+  }
+
+  /** Barrio of the president filing the report; it must exist and be active. */
+  private async requirePresidentBarrio(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        barrioId: true,
+        barrio: { select: { id: true, name: true, active: true } },
+        role: { select: { name: true } },
+      },
+    })
+    if (!user) {
+      throw new BadRequestException('El usuario no existe')
+    }
+    if (user.role.name !== 'PRESIDENTE_BARRIO') {
+      throw new ForbiddenException(
+        'Solo los presidentes de barrio pueden registrar y consultar reportes de barrio',
+      )
+    }
+    if (!user.barrioId || !user.barrio) {
+      throw new BadRequestException(
+        'No tiene un barrio asignado. Contacte al administrador.',
+      )
+    }
+    if (!user.barrio.active) {
+      throw new BadRequestException(
+        'El barrio asignado está inactivo. Contacte al administrador.',
+      )
+    }
+    return user
+  }
+
+  async create(
+    dto: CreateCitizenReportDto,
+    files: UploadedEvidence[],
+    userId: string,
+  ) {
+    const president = await this.requirePresidentBarrio(userId)
+
+    const category = await this.prisma.category.findUnique({
+      where: { id: dto.categoryId },
+    })
+    if (!category || !category.active) {
+      throw new BadRequestException('La categoría no existe o está inactiva')
+    }
+
+    const trackingCode = await this.generateTrackingCode()
+
+    const outcome = await this.priorityEngine.assess({
+      categoryName: category.name,
+      title: dto.title,
+      description: dto.description,
+      problemType: dto.problemType,
+      perceivedUrgency: dto.perceivedUrgency,
+      latitude: dto.latitude,
+      longitude: dto.longitude,
+    })
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const report = await tx.incidentReport.create({
+        data: {
+          trackingCode,
+          title: dto.title,
+          description: dto.description,
+          problemType: dto.problemType,
+          categoryId: dto.categoryId,
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          address: dto.address,
+          perceivedUrgency: dto.perceivedUrgency ?? 1,
+          isAnonymous: false,
+          reporterName: president.fullName,
+          reporterEmail: president.email.toLowerCase(),
+          reporterPhone: president.phone,
+          barrioId: president.barrioId,
+          reportedById: president.id,
+          preliminaryScore: outcome.score,
+          preliminaryPriority: outcome.suggestedPriority,
+        },
+      })
+
+      const code = await generateIncidentCode(tx)
+      const incident = await tx.incident.create({
+        data: {
+          code,
+          title: dto.title,
+          description: dto.description,
+          categoryId: dto.categoryId,
+          source: 'CIUDADANO',
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          address: dto.address,
+        },
+      })
+
+      await tx.incidentReport.update({
+        where: { id: report.id },
+        data: { incidentId: incident.id },
+      })
+
+      await this.priorityEngine.persist(tx, incident.id, outcome)
+
+      if (files.length > 0) {
+        await tx.incidentEvidence.createMany({
+          data: files.map((file) => ({
+            reportId: report.id,
+            fileKey: path
+              .relative(UPLOADS_ROOT, file.path)
+              .split(path.sep)
+              .join('/'),
+            originalName: file.originalname,
+            mimeType: file.mimetype,
+            sizeBytes: file.size,
+          })),
+        })
+      }
+
+      await tx.incidentHistory.create({
+        data: {
+          incidentId: incident.id,
+          action: 'CREAR_DESDE_REPORTE',
+          changes: {
+            trackingCode,
+            barrio: president.barrio?.name,
+            reportedBy: president.fullName,
+          },
+        },
+      })
+
+      return {
+        trackingCode,
+        incidentCode: incident.code,
+        incidentId: incident.id,
+        createdAt: report.createdAt,
+        status: 'RECIBIDO',
+        preliminaryPriority: outcome.suggestedPriority,
+        emergencyWarning: outcome.emergencyWarning,
+      }
+    })
+
+    await this.notifications.notifyRoles(['ADMIN', 'SUPERVISOR'], {
+      type: 'NUEVO_REPORTE_CIUDADANO',
+      title: 'Nuevo reporte de presidente de barrio',
+      message: `Se recibió el reporte ${result.trackingCode} (${result.incidentCode}) del barrio ${president.barrio?.name} y requiere revisión.`,
+      incidentId: result.incidentId,
+    })
+    if (outcome.suggestedPriority === 'P1') {
+      await this.notifications.notifyRoles(['ADMIN', 'SUPERVISOR'], {
+        type: 'INCIDENCIA_CRITICA',
+        title: 'Reporte de barrio crítico',
+        message: `El reporte ${result.trackingCode} fue clasificado como P1 - CRÍTICA${
+          outcome.specialRuleTriggered
+            ? ` (${outcome.specialRuleTriggered})`
+            : ''
+        }. Requiere atención prioritaria.`,
+        incidentId: result.incidentId,
+      })
+    }
+
+    const { incidentId: _internalId, ...publicResult } = result
+    return publicResult
+  }
+
+  /** Reports filed for the president's own barrio, with their incident state. */
+  async findMine(userId: string) {
+    const president = await this.requirePresidentBarrio(userId)
+    const reports = await this.prisma.incidentReport.findMany({
+      where: { barrioId: president.barrioId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        trackingCode: true,
+        title: true,
+        address: true,
+        status: true,
+        preliminaryPriority: true,
+        createdAt: true,
+        category: { select: { name: true, color: true } },
+        incident: {
+          select: {
+            code: true,
+            status: true,
+            validatedPriority: true,
+            department: { select: { name: true } },
+            resolvedAt: true,
+          },
+        },
+      },
+    })
+    return {
+      barrio: { id: president.barrio!.id, name: president.barrio!.name },
+      reports,
+    }
+  }
+}

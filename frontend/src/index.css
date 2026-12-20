@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css';
+
+@theme {
+  --font-sans:
+    'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+
+  /* Institutional navy scale (configurable identity) */
+  --color-brand-50: #eef4fb;
+  --color-brand-100: #d9e6f5;
+  --color-brand-200: #b3cceb;
+  --color-brand-300: #84acdb;
+  --color-brand-400: #4f87c7;
+  --color-brand-500: #2d69ae;
+  --color-brand-600: #1f5290;
+  --color-brand-700: #184173;
+  --color-brand-800: #123258;
+  --color-brand-900: #0b2545;
+  --color-brand-950: #071a33;
+
+  /* Institutional accent */
+  --color-accent-100: #fdf3d7;
+  --color-accent-300: #f2d878;
+  --color-accent-400: #e9c64a;
+  --color-accent-500: #d9ae1f;
+  --color-accent-600: #b58d14;
+
+  /* Semantic */
+  --color-surface: #ffffff;
+  --color-canvas: #f4f6fa;
+}
+
+@layer base {
+  html {
+    @apply antialiased;
+  }
+
+  body {
+    @apply bg-canvas text-slate-800 font-sans;
+  }
+}
+
+/* Subtle institutional scrollbar */
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(148 163 184 / 0.5) transparent;
+  }
+}
+
+/* Cluster count label on the incidents map */
+.cluster-count {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cluster-count::before {
+  display: none;
+}
