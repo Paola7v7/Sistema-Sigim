@@ -9,6 +9,7 @@ export interface UserInput {
   roleId: string
   departmentId?: string
   barrioId?: string
+  presidentId?: string
 }
 
 export async function fetchUsers(

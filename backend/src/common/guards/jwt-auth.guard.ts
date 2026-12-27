@@ -63,6 +63,8 @@ export class JwtAuthGuard implements CanActivate {
       fullName: user.fullName,
       roleName: user.role.name,
       departmentId: user.departmentId,
+      barrioId: user.barrioId,
+      presidentId: user.presidentId,
       permissions: user.role.permissions.map((rp) => rp.permission.code),
     }
     return true

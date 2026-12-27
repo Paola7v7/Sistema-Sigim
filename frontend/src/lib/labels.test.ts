@@ -14,9 +14,11 @@ describe('labels metadata', () => {
 
   it('covers every status with label and badge', () => {
     for (const status of [
-      'PENDIENTE',
-      'EN_PROCESO',
-      'ATENDIDA',
+      'EN_VERIFICACION',
+      'EN_ATENCION',
+      'SOLUCIONADA',
+      'REQUIERE_NUEVA_VERIFICACION',
+      'CERRADA',
       'RECHAZADA',
     ] as IncidentStatus[]) {
       expect(statusMeta[status].label).toBeTruthy()

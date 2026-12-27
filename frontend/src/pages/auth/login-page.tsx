@@ -60,8 +60,12 @@ export function LoginPage() {
       await login(values.email, values.password)
       const from = (location.state as { from?: string } | null)?.from
       const stored = authStorage.getUser()
-      const isPresident = stored?.role === 'PRESIDENTE_BARRIO'
-      const home = isPresident ? '/presidente' : '/admin'
+      const role = stored?.role
+      const home = role === 'PRESIDENTE_BARRIO'
+        ? '/presidente'
+        : role === 'TECNICO'
+          ? '/tecnico'
+          : '/admin'
       navigate(from && from.startsWith(home) ? from : home, {
         replace: true,
       })

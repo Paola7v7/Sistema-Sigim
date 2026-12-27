@@ -14,7 +14,7 @@ export class AuthService {
   async login(dto: LoginDto) {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
-      include: { role: true, department: true, barrio: true },
+      include: { role: true, department: true, barrio: true, president: true },
     })
 
     const valid =
@@ -46,6 +46,15 @@ export class AuthService {
         barrio: user.barrio
           ? { id: user.barrio.id, name: user.barrio.name }
           : null,
+        presidentId: user.presidentId ?? null,
+        president: user.president
+          ? {
+              id: user.president.id,
+              fullName: user.president.fullName,
+              email: user.president.email,
+              active: user.president.active,
+            }
+          : null,
       },
     }
   }
@@ -57,6 +66,7 @@ export class AuthService {
         role: { include: { permissions: { include: { permission: true } } } },
         department: true,
         barrio: true,
+        president: true,
       },
     })
     return {
@@ -69,6 +79,15 @@ export class AuthService {
       department: user.department?.name ?? null,
       barrio: user.barrio
         ? { id: user.barrio.id, name: user.barrio.name }
+        : null,
+      presidentId: user.presidentId ?? null,
+      president: user.president
+        ? {
+            id: user.president.id,
+            fullName: user.president.fullName,
+            email: user.president.email,
+            active: user.president.active,
+          }
         : null,
       permissions: user.role.permissions.map((rp) => rp.permission.code),
     }

@@ -1,9 +1,16 @@
-import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator'
+import { ArrayMinSize, IsArray, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator'
 
 export class AssignIncidentDto {
   @IsUUID()
   departmentId!: string
 
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  @ArrayMinSize(1)
+  assigneeIds?: string[]
+
+  /** Compat: single assignee */
   @IsOptional()
   @IsUUID()
   assigneeId?: string

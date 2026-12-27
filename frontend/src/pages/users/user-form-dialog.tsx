@@ -4,13 +4,14 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Barrio, Role, UserRow } from '../../types'
+import type { Barrio, President, Role, UserRow } from '../../types'
 import type { DepartmentRow } from '../../services/catalogs.service'
 import {
   createUser,
   updateUser,
   type UserInput,
 } from '../../services/users.service'
+import {} from '../../services/presidents.service'
 import { getApiErrorMessage } from '../../services/api-client'
 import { Button } from '../../components/ui/button'
 import { Dialog } from '../../components/ui/dialog'
@@ -25,6 +26,7 @@ const baseSchema = {
   roleId: z.string().min(1, 'Seleccione un rol'),
   departmentId: z.string().optional(),
   barrioId: z.string().optional(),
+  presidentId: z.string().optional(),
 }
 
 const createSchema = z.object({
@@ -52,6 +54,7 @@ interface UserFormDialogProps {
   roles: Role[]
   departments: DepartmentRow[]
   barrios: Barrio[]
+  presidents: President[]
   onSaved: () => void
 }
 
@@ -62,6 +65,7 @@ export function UserFormDialog({
   roles,
   departments,
   barrios,
+  presidents,
   onSaved,
 }: UserFormDialogProps) {
   const isEdit = Boolean(user)
@@ -83,6 +87,7 @@ export function UserFormDialog({
       roleId: '',
       departmentId: '',
       barrioId: '',
+      presidentId: '',
     },
   })
 
@@ -103,6 +108,7 @@ export function UserFormDialog({
             roleId: user.role.id,
             departmentId: user.department?.id ?? '',
             barrioId: user.barrio?.id ?? '',
+            presidentId: user.president?.id ?? '',
           }
         : {
             fullName: '',
@@ -112,6 +118,7 @@ export function UserFormDialog({
             roleId: '',
             departmentId: '',
             barrioId: '',
+            presidentId: '',
           },
     )
   }, [open, user, reset])
@@ -126,6 +133,7 @@ export function UserFormDialog({
         roleId: values.roleId,
         departmentId: values.departmentId || undefined,
         barrioId: isPresidentRole ? values.barrioId || undefined : undefined,
+        presidentId: isPresidentRole ? values.presidentId || undefined : undefined,
         ...(values.password ? { password: values.password } : {}),
       }
       if (user) {
@@ -209,28 +217,50 @@ export function UserFormDialog({
           </FormField>
         </div>
         {isPresidentRole && (
-          <div className="sm:col-span-2">
-            <FormField
-              label="Barrio a presidir"
-              htmlFor="barrioId"
-              error={errors.barrioId?.message}
-              hint="Un barrio solo puede tener un presidente activo."
-            >
-              <Select id="barrioId" {...register('barrioId')}>
-                <option value="">Seleccione el barrio…</option>
-                {barrios
-                  .filter((barrio) => barrio.active)
-                  .map((barrio) => (
-                    <option key={barrio.id} value={barrio.id}>
-                      {barrio.name}
-                      {barrio.president && barrio.president.id !== user?.id
-                        ? ` (presidente: ${barrio.president.fullName})`
-                        : ''}
-                    </option>
-                  ))}
-              </Select>
-            </FormField>
-          </div>
+          <>
+            <div className="sm:col-span-2">
+              <FormField
+                label="Barrio a presidir"
+                htmlFor="barrioId"
+                error={errors.barrioId?.message}
+                hint="Un barrio solo puede tener un presidente activo."
+              >
+                <Select id="barrioId" {...register('barrioId')}>
+                  <option value="">Seleccione el barrio…</option>
+                  {barrios
+                    .filter((barrio) => barrio.active)
+                    .map((barrio) => (
+                      <option key={barrio.id} value={barrio.id}>
+                        {barrio.name}
+                        {barrio.president && barrio.president.id !== user?.id
+                          ? ` (presidente: ${barrio.president.fullName})`
+                          : ''}
+                      </option>
+                    ))}
+                </Select>
+              </FormField>
+            </div>
+            <div className="sm:col-span-2">
+              <FormField
+                label="Registro de presidente"
+                htmlFor="presidentId"
+                error={errors.presidentId?.message}
+                hint="Vincule este usuario con un registro de presidente barrial existente."
+              >
+                <Select id="presidentId" {...register('presidentId')}>
+                  <option value="">Sin registro de presidente</option>
+                  {presidents
+                    .filter((p) => p.active)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.fullName}
+                        {p.email ? ` (${p.email})` : ''}
+                      </option>
+                    ))}
+                </Select>
+              </FormField>
+            </div>
+          </>
         )}
       </form>
     </Dialog>

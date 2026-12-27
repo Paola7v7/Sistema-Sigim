@@ -4,7 +4,6 @@ import type {
   IncidentDetail,
   IncidentListParams,
   IncidentListResponse,
-  IncidentStatus,
   MapMarker,
   Priority,
 } from '../types'
@@ -13,6 +12,7 @@ export interface CreateIncidentInput {
   title: string
   description: string
   categoryId: string
+  incidentTypeId?: string
   latitude: number
   longitude: number
   address?: string
@@ -79,15 +79,12 @@ export async function updateIncident(
   return response.data
 }
 
-export async function changeIncidentStatus(
+export async function submitTechnicalValidation(
   id: string,
-  input: { status: IncidentStatus; observation: string },
-): Promise<IncidentDetail> {
-  const response = await apiClient.patch<ApiEnvelope<IncidentDetail>>(
-    `/incidents/${id}/status`,
-    input,
-  )
-  return response.data.data
+  input: { isValid: boolean; observation?: string },
+): Promise<unknown> {
+  const response = await apiClient.post(`/incidents/${id}/technical-validation`, input)
+  return response.data
 }
 
 export async function validateIncidentPriority(
@@ -103,7 +100,7 @@ export async function validateIncidentPriority(
 
 export async function assignIncident(
   id: string,
-  input: { departmentId: string; assigneeId?: string; observations?: string },
+  input: { departmentId: string; assigneeIds?: string[]; assigneeId?: string; observations?: string },
 ): Promise<unknown> {
   const response = await apiClient.patch(`/incidents/${id}/assignment`, input)
   return response.data
@@ -111,5 +108,33 @@ export async function assignIncident(
 
 export async function assessIncidentPriority(id: string): Promise<unknown> {
   const response = await apiClient.post(`/incidents/${id}/assess-priority`)
+  return response.data
+}
+
+export async function reviewAssignmentVerification(
+  incidentId: string,
+  assignmentId: string,
+  input: { decision: 'APROBAR' | 'RECHAZAR' | 'REQUIERE_NUEVA_VERIFICACION'; observations?: string },
+): Promise<unknown> {
+  const response = await apiClient.patch(
+    `/incidents/${incidentId}/assignments/${assignmentId}/review`,
+    input,
+  )
+  return response.data
+}
+
+export async function closeIncident(
+  id: string,
+  input: { observation: string },
+): Promise<unknown> {
+  const response = await apiClient.post(`/incidents/${id}/close`, input)
+  return response.data
+}
+
+export async function reopenIncident(
+  id: string,
+  input: { observation: string },
+): Promise<unknown> {
+  const response = await apiClient.post(`/incidents/${id}/reopen`, input)
   return response.data
 }

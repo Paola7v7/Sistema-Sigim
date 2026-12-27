@@ -22,6 +22,10 @@ export class CreateIncidentDto {
   @IsUUID()
   categoryId!: string
 
+  @IsOptional()
+  @IsUUID()
+  incidentTypeId?: string
+
   @IsLatitude()
   latitude!: number
 

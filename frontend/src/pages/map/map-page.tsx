@@ -31,10 +31,12 @@ import { Button } from '../../components/ui/button'
 const ORELLANA_CENTER: [number, number] = [-0.4625, -76.987]
 
 const statusColors: Record<IncidentStatus, string> = {
-  PENDIENTE: '#f59e0b',
-  EN_PROCESO: '#3b82f6',
-  ATENDIDA: '#10b981',
-  RECHAZADA: '#64748b',
+  EN_VERIFICACION: '#3b82f6',
+  EN_ATENCION: '#f59e0b',
+  SOLUCIONADA: '#14b8a6',
+  REQUIERE_NUEVA_VERIFICACION: '#f97316',
+  CERRADA: '#10b981',
+  RECHAZADA: '#f43f5e',
 }
 
 const priorityRadius: Record<Priority, number> = {
@@ -44,11 +46,7 @@ const priorityRadius: Record<Priority, number> = {
   P4: 7,
 }
 
-const statuses: IncidentStatus[] = [
-  'PENDIENTE',
-  'EN_PROCESO',
-  'ATENDIDA',
-  'RECHAZADA',
+const statuses: IncidentStatus[] = [ 'EN_VERIFICACION', 'REQUIERE_NUEVA_VERIFICACION', 'CERRADA', 'RECHAZADA',
 ]
 const priorities: Priority[] = ['P1', 'P2', 'P3', 'P4']
 
@@ -239,13 +237,9 @@ export function MapPage() {
   }, [filters])
 
   const countsByStatus = useMemo(() => {
-    const counts: Record<IncidentStatus, number> = {
-      PENDIENTE: 0,
-      EN_PROCESO: 0,
-      ATENDIDA: 0,
-      RECHAZADA: 0,
+    const counts: Record<IncidentStatus, number> = {      EN_VERIFICACION: 0, EN_ATENCION: 0, SOLUCIONADA: 0, REQUIERE_NUEVA_VERIFICACION: 0, CERRADA: 0, RECHAZADA: 0,
     }
-    for (const marker of markers) counts[marker.status] += 1
+    for (const marker of markers) counts[marker.status] = (counts[marker.status] ?? 0) + 1
     return counts
   }, [markers])
 

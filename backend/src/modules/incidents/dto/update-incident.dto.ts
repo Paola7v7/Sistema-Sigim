@@ -26,6 +26,10 @@ export class UpdateIncidentDto {
   categoryId?: string
 
   @IsOptional()
+  @IsUUID()
+  incidentTypeId?: string
+
+  @IsOptional()
   @IsLatitude()
   latitude?: number
 

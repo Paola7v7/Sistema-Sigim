@@ -54,6 +54,11 @@ const notificationIcon: Record<NotificationType, LucideIcon> = {
   NUEVA_ASIGNACION: UserPlus,
   CAMBIO_ESTADO: ArrowRightLeft,
   INCIDENCIA_ATENDIDA: CircleCheck,
+  VERIFICACION_ENVIADA: ClipboardCheck,
+  VERIFICACION_APROBADA: CircleCheck,
+  VERIFICACION_RECHAZADA: AlertTriangle,
+  NUEVA_VERIFICACION_SOLICITADA: RefreshCw,
+  INCIDENCIA_CERRADA: CheckCheck,
 }
 
 export function Topbar({ onOpenMenu }: TopbarProps) {
@@ -113,7 +118,9 @@ export function Topbar({ onOpenMenu }: TopbarProps) {
     }
     setNotificationsOpen(false)
     if (notification.incidentId) {
-      navigate(`/admin/incidencias/${notification.incidentId}`)
+      const role = user?.role || ''
+      const base = role === 'TECNICO' ? '/tecnico' : '/admin'
+      navigate(`${base}/incidencias/${notification.incidentId}`)
     }
   }
 

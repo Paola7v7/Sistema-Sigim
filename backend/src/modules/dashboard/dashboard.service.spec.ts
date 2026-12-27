@@ -27,11 +27,11 @@ describe('DashboardService.getSummary', () => {
     await service.getSummary({
       from: '2026-01-01',
       to: '2026-01-31',
-      status: 'PENDIENTE',
+      status: 'EN_VERIFICACION',
     })
 
     const firstWhere = prisma.incident.count.mock.calls[0][0]?.where
-    expect(firstWhere.status).toBe('PENDIENTE')
+    expect(firstWhere.status).toBe('EN_VERIFICACION')
     expect(firstWhere.createdAt.gte).toEqual(new Date('2026-01-01'))
     expect(firstWhere.createdAt.lte).toEqual(
       new Date('2026-01-31T23:59:59.999Z'),

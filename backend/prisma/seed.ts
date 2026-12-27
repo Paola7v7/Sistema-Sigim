@@ -24,6 +24,9 @@ const permissions = [
   ['incidents:validate-priority', 'Validar o modificar la prioridad'],
   ['incidents:assign', 'Asignar dependencias y responsables'],
   ['incidents:update-status', 'Cambiar el estado de una incidencia'],
+  ['incidents:review-verification', 'Revisar, aprobar o rechazar verificaciones'],
+  ['incidents:close', 'Cerrar o reabrir incidencias'],
+  ['incidents:submit-verification', 'Enviar verificación de incidencia asignada'],
   ['reports:read', 'Consultar reportes y estadísticas'],
   ['reports:export', 'Exportar reportes'],
   ['categories:manage', 'Administrar categorías'],
@@ -37,17 +40,13 @@ const permissions = [
 
 const rolePermissions: Record<string, string[]> = {
   ADMIN: permissions.map(([code]) => code),
-  SUPERVISOR: [
+  ENCARGADO: permissions.map(([code]) => code),
+  TECNICO: [
     'dashboard:read',
     'incidents:read',
-    'incidents:validate-priority',
-    'incidents:assign',
+    'incidents:submit-verification',
     'incidents:update-status',
-    'reports:read',
-    'reports:export',
   ],
-  OPERADOR: ['dashboard:read', 'incidents:read', 'incidents:update-status'],
-  CONSULTA: ['dashboard:read', 'incidents:read', 'reports:read'],
   PRESIDENTE_BARRIO: [
     'presidential-reports:create',
     'presidential-reports:read',
@@ -56,35 +55,110 @@ const rolePermissions: Record<string, string[]> = {
 
 const roles = [
   ['ADMIN', 'Administrador: acceso completo'],
-  ['SUPERVISOR', 'Supervisor: valida prioridades y asigna'],
-  ['OPERADOR', 'Operador/Funcionario: atiende incidencias asignadas'],
-  ['CONSULTA', 'Consulta: acceso de solo lectura'],
+  ['ENCARGADO', 'Encargado municipal: acceso completo para revisión y gestión de incidencias'],
+  ['TECNICO', 'Técnico: verificación de incidencias en territorio'],
   ['PRESIDENTE_BARRIO', 'Presidente de barrio: reporta y consulta su barrio'],
 ] as const
 
 const categories = [
-  ['Alumbrado público', '#f59e0b', 'zap'],
-  ['Vías y calzadas', '#64748b', 'road'],
-  ['Aseo y residuos', '#22c55e', 'trash-2'],
-  ['Parques y áreas verdes', '#16a34a', 'trees'],
-  ['Agua potable', '#0ea5e9', 'droplets'],
-  ['Alcantarillado', '#6366f1', 'waves'],
-  ['Señalización vial', '#ef4444', 'signpost'],
-  ['Infraestructura', '#8b5cf6', 'building-2'],
-  ['Espacios públicos', '#14b8a6', 'landmark'],
-  ['Otros', '#94a3b8', 'circle-help'],
+  ['Señalización vertical', '#ef4444', 'signpost'],
+  ['Señalización horizontal', '#f59e0b', 'road'],
+  ['Semaforización', '#dc2626', 'traffic-cone'],
+  ['Ciclovías', '#0ea5e9', 'bicycle'],
+  ['Infraestructura vial y peatonal', '#8b5cf6', 'building-2'],
+] as const
+
+const incidentTypes: Array<[string, string[]]> = [
+  [
+    'Señalización vertical',
+    [
+      'Señales de tránsito dañadas',
+      'Señales deterioradas o despintadas',
+      'Señales caídas o inclinadas',
+      'Ausencia de señales de tránsito',
+      'Señales obstruidas o poco visibles',
+      'Señales regulatorias, preventivas e informativas',
+    ],
+  ],
+  [
+    'Señalización horizontal',
+    [
+      'Líneas viales despintadas o deterioradas',
+      'Pasos peatonales deteriorados',
+      'Líneas de pare borradas',
+      'Flechas direccionales deterioradas',
+      'Símbolos y leyendas despintados',
+      'Demarcación de carriles inexistente o deteriorada',
+    ],
+  ],
+  [
+    'Semaforización',
+    [
+      'Semáforos apagados',
+      'Luces de semáforos dañadas',
+      'Semáforos con funcionamiento incorrecto',
+      'Semáforos peatonales dañados',
+      'Estructuras o soportes de semáforos deteriorados',
+    ],
+  ],
+  [
+    'Ciclovías',
+    [
+      'Ciclovías deterioradas',
+      'Señalización de ciclovías dañada',
+      'Demarcación de ciclovías despintada',
+      'Obstáculos en ciclovías',
+      'Separadores o elementos de protección dañados',
+    ],
+  ],
+  [
+    'Infraestructura vial y peatonal',
+    [
+      'Baches en las vías',
+      'Aceras deterioradas',
+      'Bordillos dañados',
+      'Obstáculos en la vía',
+      'Cruces peatonales con deterioro físico',
+      'Elementos de protección vial dañados',
+    ],
+  ],
+] as const
+
+const barrios = [
+  '6 de Diciembre',
+  '12 de Noviembre',
+  '24 de Mayo',
+  '27 de Octubre',
+  '28 de Marzo',
+  '30 de Abril',
+  'Cambahuasi',
+  'Central',
+  'Conhogar',
+  'El Moretal',
+  'Flor de Oriente',
+  'Flor del Pantano',
+  'Julio Loor',
+  'La Florida',
+  'Las Américas',
+  'Los Ceibos',
+  'Los Rosales',
+  'Los Sauces',
+  'Luis Guerra',
+  'Nuevo Coca',
+  'Nukanchi Wasi',
+  'Paraíso Amazónico',
+  'Perla Amazónica',
+  'Río Coca',
+  'Santa Rosa',
+  'Turismo Ecológico',
+  'Unión Imbabureña',
+  'Unión y Progreso',
+  '20 de Mayo',
+  'Guadalupe Larriva',
 ] as const
 
 const departments = [
-  'Alumbrado Público',
-  'Obras Públicas',
-  'Agua Potable',
-  'Alcantarillado',
-  'Gestión Ambiental',
-  'Aseo y Residuos',
-  'Parques y Jardines',
-  'Tránsito',
-  'Infraestructura',
+  'Dirección de Tránsito, Transporte Terrestre y Seguridad Vial (TTSV)',
 ] as const
 
 const settings: Array<{ key: string; value: object; description: string }> = [
@@ -226,6 +300,37 @@ async function seedCatalogs() {
     })
   }
 
+  // Crear tipos de incidencia para cada categoría oficial
+  const allCategories = await prisma.category.findMany()
+  for (const [categoryName, types] of incidentTypes) {
+    const category = allCategories.find((c) => c.name === categoryName)
+    if (!category) continue
+    for (const typeName of types) {
+      await prisma.incidentType.upsert({
+        where: {
+          incident_type_category_name_key: {
+            categoryId: category.id,
+            name: typeName,
+          },
+        },
+        update: {},
+        create: {
+          name: typeName,
+          categoryId: category.id,
+        },
+      })
+    }
+  }
+
+  // Crear los 30 barrios oficiales
+  for (const name of barrios) {
+    await prisma.barrio.upsert({
+      where: { name },
+      update: {},
+      create: { name },
+    })
+  }
+
   for (const name of departments) {
     await prisma.department.upsert({
       where: { name },
@@ -240,6 +345,22 @@ async function seedCatalogs() {
       update: { value: setting.value, description: setting.description },
       create: setting,
     })
+  }
+
+  // Migrate legacy roles to the 4-role model (keep user records intact)
+  const legacyMap: Record<string, string> = {
+    SUPERVISOR: 'ENCARGADO',
+    OPERADOR: 'TECNICO',
+    CONSULTA: 'TECNICO',
+  }
+  for (const [oldName, newName] of Object.entries(legacyMap)) {
+    const oldRole = await prisma.role.findUnique({ where: { name: oldName } })
+    const newRole = await prisma.role.findUnique({ where: { name: newName } })
+    if (oldRole && newRole) {
+      await prisma.user.updateMany({ where: { roleId: oldRole.id }, data: { roleId: newRole.id } })
+      await prisma.rolePermission.deleteMany({ where: { roleId: oldRole.id } })
+      await prisma.role.delete({ where: { id: oldRole.id } }).catch(() => {})
+    }
   }
 }
 
@@ -316,7 +437,7 @@ async function seedDemo(count: number) {
   const allDepartments = await prisma.department.findMany()
   const admin = await prisma.user.findFirstOrThrow()
   const priorities = ['P1', 'P2', 'P3', 'P4'] as const
-  const statuses = ['PENDIENTE', 'EN_PROCESO', 'ATENDIDA', 'RECHAZADA'] as const
+  const statuses = ['EN_VERIFICACION', 'EN_ATENCION', 'SOLUCIONADA', 'CERRADA', 'RECHAZADA', 'REQUIERE_NUEVA_VERIFICACION'] as const
 
   const now = Date.now()
   for (let index = existingDemo; index < count; index += 1) {
@@ -327,7 +448,7 @@ async function seedDemo(count: number) {
     const status = statuses[Math.floor(random() * statuses.length)]
     const daysAgo = Math.floor(random() * 175)
     const createdAt = new Date(now - daysAgo * 24 * 60 * 60 * 1000)
-    const hasDepartment = status !== 'PENDIENTE' && random() > 0.2
+    const hasDepartment = status !== 'EN_VERIFICACION' && random() > 0.2
     const department = hasDepartment
       ? allDepartments[Math.floor(random() * allDepartments.length)]
       : null
@@ -335,11 +456,11 @@ async function seedDemo(count: number) {
     const score = Math.min(100, scoreBase + Math.floor(random() * 12))
     const validated = random() > 0.35
     const assignedAt =
-      hasDepartment && status !== 'PENDIENTE'
+      hasDepartment && status !== 'EN_VERIFICACION'
         ? new Date(createdAt.getTime() + 24 * 60 * 60 * 1000)
         : null
     const resolvedAt =
-      status === 'ATENDIDA'
+      status === 'CERRADA' || status === 'SOLUCIONADA'
         ? new Date(createdAt.getTime() + 5 * 24 * 60 * 60 * 1000)
         : null
 
@@ -349,7 +470,7 @@ async function seedDemo(count: number) {
         title,
         description: `${title}. Reporte de desarrollo generado por el seed demo para poblar el dashboard. Categoría: ${category.name}.`,
         categoryId: category.id,
-        status,
+        status: status as any,
         source: random() > 0.5 ? 'CIUDADANO' : 'FUNCIONARIO',
         priorityScore: score,
         suggestedPriority: priority,

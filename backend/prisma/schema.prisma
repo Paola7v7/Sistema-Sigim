@@ -23,9 +23,11 @@ enum Priority {
 }
 
 enum IncidentStatus {
-  PENDIENTE
-  EN_PROCESO
-  ATENDIDA
+  EN_VERIFICACION
+  EN_ATENCION
+  SOLUCIONADA
+  REQUIERE_NUEVA_VERIFICACION
+  CERRADA
   RECHAZADA
 }
 
@@ -54,6 +56,11 @@ enum NotificationType {
   NUEVA_ASIGNACION
   CAMBIO_ESTADO
   INCIDENCIA_ATENDIDA
+  VERIFICACION_ENVIADA
+  VERIFICACION_APROBADA
+  VERIFICACION_RECHAZADA
+  NUEVA_VERIFICACION_SOLICITADA
+  INCIDENCIA_CERRADA
 }
 
 // ─────────────────────────────────────────────
@@ -104,6 +111,8 @@ model User {
   department   Department? @relation(fields: [departmentId], references: [id])
   barrioId     String?
   barrio       Barrio?     @relation(fields: [barrioId], references: [id])
+  presidentId  String?
+  president    President?  @relation(fields: [presidentId], references: [id])
   active       Boolean     @default(true)
   lastLoginAt  DateTime?
   createdAt    DateTime    @default(now())
@@ -114,8 +123,10 @@ model User {
   validatedIncidents Incident[]         @relation("PriorityValidator")
   assignedIncidents  Incident[]         @relation("IncidentAssignee")
   registeredIncidents Incident[]        @relation("IncidentRegistrar")
+  closedIncidents    Incident[]         @relation("IncidentCloser")
   assignmentsMade    IncidentAssignment[] @relation("AssignmentActor")
   assignmentsReceived IncidentAssignment[] @relation("AssignmentAssignee")
+  assignmentReviews  IncidentAssignment[] @relation("AssignmentReviewer")
   statusChanges      IncidentStatusHistory[] @relation("StatusActor")
   historyEntries     IncidentHistory[]
   publicUpdates      IncidentPublicUpdate[]
@@ -128,13 +139,14 @@ model User {
 }
 
 model Barrio {
-  id        String   @id @default(uuid())
-  name      String   @unique
-  active    Boolean  @default(true)
-  users     User[]
-  reports   IncidentReport[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                 String   @id @default(uuid())
+  name               String   @unique
+  active             Boolean  @default(true)
+  users              User[]
+  reports            IncidentReport[]
+  presidentAssignments PresidentAssignment[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   @@map("barrios")
 }
@@ -152,6 +164,7 @@ model Category {
   active      Boolean  @default(true)
   incidents   Incident[]
   reports     IncidentReport[]
+  incidentTypes IncidentType[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -204,6 +217,8 @@ model IncidentReport {
   reportedBy        User?        @relation("ReportReporter", fields: [reportedById], references: [id])
   incidentId        String?      @unique
   incident          Incident?    @relation(fields: [incidentId], references: [id])
+  incidentTypeId    String?
+  incidentType      IncidentType? @relation("IncidentTypeReport", fields: [incidentTypeId], references: [id])
   evidence          IncidentEvidence[]
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
@@ -222,7 +237,7 @@ model Incident {
   description               String
   categoryId                String
   category                  Category                 @relation(fields: [categoryId], references: [id])
-  status                    IncidentStatus           @default(PENDIENTE)
+  status                    IncidentStatus           @default(EN_VERIFICACION)
   source                    IncidentSource           @default(CIUDADANO)
   priorityScore             Int?
   suggestedPriority         Priority?
@@ -236,6 +251,8 @@ model Incident {
   department                Department?              @relation(fields: [departmentId], references: [id])
   assigneeId                String?
   assignee                  User?                    @relation("IncidentAssignee", fields: [assigneeId], references: [id])
+  incidentTypeId            String?
+  incidentType              IncidentType?            @relation("IncidentTypeIncident", fields: [incidentTypeId], references: [id])
   registeredById            String?
   registeredBy              User?                    @relation("IncidentRegistrar", fields: [registeredById], references: [id])
   latitude                  Decimal                  @db.Decimal(10, 7)
@@ -245,6 +262,9 @@ model Incident {
   address                   String?
   assignedAt                DateTime?
   resolvedAt                DateTime?
+  closedAt                  DateTime?
+  closedById                String?
+  closedBy                  User?                    @relation("IncidentCloser", fields: [closedById], references: [id])
   createdAt                 DateTime                 @default(now())
   updatedAt                 DateTime                 @updatedAt
 
@@ -267,22 +287,50 @@ model Incident {
   @@map("incidents")
 }
 
+enum AssignmentStatus {
+  PENDIENTE
+  EN_VERIFICACION
+  VERIFICACION_ENVIADA
+  APROBADA
+  RECHAZADA
+  REQUIERE_NUEVA_VERIFICACION
+  CANCELADA
+}
+
+enum VerificationResolution {
+  RESUELTA
+  NO_RESUELTA
+  SOLO_VERIFICADA
+}
+
 model IncidentAssignment {
-  id           String     @id @default(uuid())
-  incidentId   String
-  incident     Incident   @relation(fields: [incidentId], references: [id], onDelete: Cascade)
-  departmentId String
-  department   Department @relation(fields: [departmentId], references: [id])
-  assigneeId   String?
-  assignee     User?       @relation("AssignmentAssignee", fields: [assigneeId], references: [id])
-  assignedById String
-  assignedBy   User       @relation("AssignmentActor", fields: [assignedById], references: [id])
-  observations String?
-  active       Boolean    @default(true)
-  assignedAt   DateTime   @default(now())
+  id             String           @id @default(uuid())
+  incidentId     String
+  incident       Incident         @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  departmentId   String
+  department     Department       @relation(fields: [departmentId], references: [id])
+  assigneeId     String?
+  assignee       User?            @relation("AssignmentAssignee", fields: [assigneeId], references: [id])
+  assignedById   String
+  assignedBy     User             @relation("AssignmentActor", fields: [assignedById], references: [id])
+  observations   String?
+  active         Boolean          @default(true)
+  status         AssignmentStatus @default(PENDIENTE)
+  verificationExists Boolean?
+  verificationNotes  String?
+  resolutionStatus   VerificationResolution?
+  submittedAt    DateTime?
+  reviewedAt     DateTime?
+  reviewedById   String?
+  reviewedBy     User?            @relation("AssignmentReviewer", fields: [reviewedById], references: [id])
+  reviewNotes    String?
+  assignedAt     DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@index([incidentId])
   @@index([departmentId])
+  @@index([assigneeId])
+  @@index([status])
   @@map("incident_assignments")
 }
 
@@ -386,4 +434,62 @@ model SystemSetting {
   updatedAt   DateTime @updatedAt
 
   @@map("system_settings")
+}
+
+// ─────────────────────────────────────────────
+// Tipos de incidencia (subcategorías)
+// ─────────────────────────────────────────────
+
+model IncidentType {
+  id           String   @id @default(uuid())
+  name         String
+  categoryId   String
+  category     Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  incidentReports IncidentReport[] @relation("IncidentTypeReport")
+  incidents    Incident[]       @relation("IncidentTypeIncident")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([categoryId])
+  @@unique([categoryId, name], name: "incident_type_category_name_key")
+  @@map("incident_types")
+}
+
+// ─────────────────────────────────────────────
+// Presidentes barriales (entidad separada de Usuario)
+// ─────────────────────────────────────────────
+
+model President {
+  id             String   @id @default(uuid())
+  fullName       String
+  documentId     String?
+  email          String?
+  phone          String?
+  active         Boolean  @default(true)
+  users          User[]
+  assignments    PresidentAssignment[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([email])
+  @@map("presidents")
+}
+
+model PresidentAssignment {
+  id          String   @id @default(uuid())
+  presidentId String
+  president   President @relation(fields: [presidentId], references: [id], onDelete: Cascade)
+  barrioId    String
+  barrio      Barrio    @relation(fields: [barrioId], references: [id], onDelete: Cascade)
+  startedAt   DateTime  @default(now())
+  endedAt     DateTime?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([presidentId])
+  @@index([barrioId])
+  @@index([isActive])
+  @@map("president_assignments")
 }

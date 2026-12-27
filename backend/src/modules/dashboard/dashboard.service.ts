@@ -90,9 +90,9 @@ export class DashboardService {
 
     const [total, pending, inProgress, attended] = await Promise.all([
       this.prisma.incident.count({ where }),
-      this.prisma.incident.count({ where: { ...where, status: 'PENDIENTE' } }),
-      this.prisma.incident.count({ where: { ...where, status: 'EN_PROCESO' } }),
-      this.prisma.incident.count({ where: { ...where, status: 'ATENDIDA' } }),
+      this.prisma.incident.count({ where: { ...where, status: 'EN_VERIFICACION' as any } }),
+      this.prisma.incident.count({ where: { ...where, status: { in: ['EN_ATENCION', 'SOLUCIONADA', 'REQUIERE_NUEVA_VERIFICACION'] as any } } }),
+      this.prisma.incident.count({ where: { ...where, status: { in: ['CERRADA', 'RECHAZADA'] as any } } }),
     ])
 
     const priorityRows = await this.prisma.$queryRaw<

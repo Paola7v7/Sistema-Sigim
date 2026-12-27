@@ -36,4 +36,8 @@ export class UpdateUserDto {
   @IsOptional()
   @IsUUID()
   barrioId?: string
+
+  @IsOptional()
+  @IsUUID()
+  presidentId?: string
 }

@@ -4,11 +4,12 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Crosshair, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Category, IncidentDetail } from '../../types'
+import type { Category, IncidentDetail, IncidentType } from '../../types'
 import {
   createIncident,
   updateIncident,
 } from '../../services/incidents.service'
+import { fetchIncidentTypes } from '../../services/catalogs.service'
 import { getApiErrorMessage } from '../../services/api-client'
 import { Button } from '../../components/ui/button'
 import { Dialog } from '../../components/ui/dialog'
@@ -25,6 +26,7 @@ const incidentSchema = z.object({
   title: z.string().min(3, 'Mínimo 3 caracteres').max(150),
   description: z.string().min(10, 'Describa el problema (mínimo 10 caracteres)').max(5000),
   categoryId: z.string().min(1, 'Seleccione una categoría'),
+  incidentTypeId: z.string().optional(),
   address: z.string().max(300).optional(),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
@@ -49,6 +51,10 @@ export function IncidentFormDialog({
 }: IncidentFormDialogProps) {
   const isEdit = Boolean(incident)
   const [submitting, setSubmitting] = useState(false)
+  const [incidentTypes, setIncidentTypes] = useState<IncidentType[]>([])
+  const [selectedIncidentTypeId, setSelectedIncidentTypeId] = useState('')
+  void selectedIncidentTypeId
+
   const {
     register,
     handleSubmit,
@@ -62,11 +68,31 @@ export function IncidentFormDialog({
       title: '',
       description: '',
       categoryId: '',
+      incidentTypeId: '',
       address: '',
       latitude: DEFAULT_LATITUDE,
       longitude: DEFAULT_LONGITUDE,
     },
   })
+
+  const categoryId = watch('categoryId')
+
+  // Cargar tipos de incidencia cuando cambia la categoría
+  useEffect(() => {
+    if (!categoryId) {
+      setIncidentTypes([])
+      setSelectedIncidentTypeId('')
+      setValue('incidentTypeId', '')
+      return
+    }
+    void fetchIncidentTypes({ categoryId }, undefined).then((types) => {
+      setIncidentTypes(types)
+      if (types.length === 0) {
+        setSelectedIncidentTypeId('')
+        setValue('incidentTypeId', '')
+      }
+    })
+  }, [categoryId, setValue])
 
   useEffect(() => {
     if (!open) return
@@ -76,6 +102,7 @@ export function IncidentFormDialog({
             title: incident.title,
             description: incident.description,
             categoryId: incident.category.id,
+            incidentTypeId: incident.incidentType?.id ?? '',
             address: incident.address ?? '',
             latitude: incident.latitude,
             longitude: incident.longitude,
@@ -84,6 +111,7 @@ export function IncidentFormDialog({
             title: '',
             description: '',
             categoryId: '',
+            incidentTypeId: '',
             address: '',
             latitude: DEFAULT_LATITUDE,
             longitude: DEFAULT_LONGITUDE,
@@ -170,6 +198,27 @@ export function IncidentFormDialog({
             <Input id="inc-address" placeholder="Calle, sector…" {...register('address')} />
           </FormField>
         </div>
+
+        {/* Selector de tipo de incidencia */}
+        {categoryId && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FormField label="Tipo de incidencia" htmlFor="inc-type" error={errors.incidentTypeId?.message}>
+              <Select id="inc-type" {...register('incidentTypeId')}>
+                <option value="">Seleccione un tipo…</option>
+                {incidentTypes.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </Select>
+              {incidentTypes.length === 0 && (
+                <p className="text-[11px] text-slate-500 mt-1">
+                  No hay tipos definidos para esta categoría.
+                </p>
+              )}
+            </FormField>
+          </div>
+        )}
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">

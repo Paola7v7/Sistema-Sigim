@@ -40,6 +40,14 @@ export class IncidentQueryDto {
   departmentId?: string
 
   @IsOptional()
+  @IsUUID()
+  barrioId?: string
+
+  @IsOptional()
+  @IsUUID()
+  technicianId?: string
+
+  @IsOptional()
   @IsDateString()
   from?: string
 

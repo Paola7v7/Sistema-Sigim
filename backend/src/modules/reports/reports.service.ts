@@ -36,9 +36,11 @@ export interface ReportsSummary {
 const monthShort = new Intl.DateTimeFormat('es-EC', { month: 'short' })
 
 const statusLabels: Record<IncidentStatus, string> = {
-  PENDIENTE: 'Pendiente',
-  EN_PROCESO: 'En proceso',
-  ATENDIDA: 'Atendida',
+  EN_VERIFICACION: 'En verificación',
+  EN_ATENCION: 'En atención',
+  SOLUCIONADA: 'Solucionada',
+  REQUIERE_NUEVA_VERIFICACION: 'Requiere nueva verificación',
+  CERRADA: 'Cerrada',
   RECHAZADA: 'Rechazada',
 }
 
@@ -183,9 +185,11 @@ export class ReportsService {
     ])
 
     const byStatus: Record<IncidentStatus, number> = {
-      PENDIENTE: 0,
-      EN_PROCESO: 0,
-      ATENDIDA: 0,
+      EN_VERIFICACION: 0,
+      EN_ATENCION: 0,
+      SOLUCIONADA: 0,
+      REQUIERE_NUEVA_VERIFICACION: 0,
+      CERRADA: 0,
       RECHAZADA: 0,
     }
     for (const group of statusGroups) {
@@ -284,9 +288,9 @@ export class ReportsService {
 
     return {
       total,
-      resolved: byStatus.ATENDIDA,
-      pending: byStatus.PENDIENTE,
-      inProgress: byStatus.EN_PROCESO,
+      resolved: byStatus.CERRADA,
+      pending: byStatus.EN_VERIFICACION,
+      inProgress: byStatus.EN_ATENCION + byStatus.SOLUCIONADA + byStatus.REQUIERE_NUEVA_VERIFICACION,
       rejected: byStatus.RECHAZADA,
       averageAttentionHours: round1(
         averageHours === null || averageHours === undefined

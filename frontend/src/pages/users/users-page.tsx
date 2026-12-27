@@ -5,6 +5,7 @@ import type { UserRow } from '../../types'
 import { fetchUsers, fetchRoles, setUserActive } from '../../services/users.service'
 import { fetchDepartments } from '../../services/catalogs.service'
 import { fetchBarrios } from '../../services/barrios.service'
+import { fetchPresidents } from '../../services/presidents.service'
 import { useApiQuery } from '../../hooks/use-api-query'
 import { getApiErrorMessage } from '../../services/api-client'
 import { formatDateTime } from '../../lib/format'
@@ -46,6 +47,10 @@ export function UsersPage() {
   )
   const barrios = useApiQuery(
     useCallback((signal: AbortSignal) => fetchBarrios(signal), []),
+    [],
+  )
+  const presidents = useApiQuery(
+    useCallback((signal: AbortSignal) => fetchPresidents({}, signal), []),
     [],
   )
 
@@ -247,6 +252,7 @@ export function UsersPage() {
         roles={roles.data ?? []}
         departments={departments.data ?? []}
         barrios={barrios.data ?? []}
+        presidents={presidents.data ?? []}
         onSaved={() => users.refetch()}
       />
     </div>

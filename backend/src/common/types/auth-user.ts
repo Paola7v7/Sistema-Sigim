@@ -4,6 +4,8 @@ export interface AuthUser {
   fullName: string
   roleName: string
   departmentId: string | null
+  barrioId: string | null
+  presidentId: string | null
   permissions: string[]
 }
 

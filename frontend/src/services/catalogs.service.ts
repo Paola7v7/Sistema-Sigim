@@ -3,6 +3,7 @@ import type {
   ApiEnvelope,
   Category,
   Department,
+  IncidentType,
 } from '../types'
 
 // ── Categorías ──────────────────────────────────────────────────────────
@@ -125,6 +126,22 @@ export async function fetchOfficials(
   const response = await apiClient.get<ApiEnvelope<Official[]>>(
     `/departments/${departmentId}/officials`,
     { signal },
+  )
+  return response.data.data
+}
+
+// ── Tipos de incidencia ──────────────────────────────────────────────────
+
+export async function fetchIncidentTypes(
+  params: { categoryId?: string; active?: boolean } = {},
+  signal?: AbortSignal,
+): Promise<IncidentType[]> {
+  const query = Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value !== undefined && value !== ''),
+  )
+  const response = await apiClient.get<ApiEnvelope<IncidentType[]>>(
+    '/incident-types',
+    { params: query, signal },
   )
   return response.data.data
 }

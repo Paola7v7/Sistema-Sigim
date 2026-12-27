@@ -23,6 +23,7 @@ const publicUserSelect = {
   role: { select: { id: true, name: true } },
   department: { select: { id: true, name: true } },
   barrio: { select: { id: true, name: true } },
+  president: { select: { id: true, fullName: true, email: true, active: true } },
 } satisfies Prisma.UserSelect
 
 @Injectable()
@@ -94,6 +95,7 @@ export class UsersService {
         roleId: dto.roleId,
         departmentId: dto.departmentId,
         barrioId: dto.barrioId,
+        ...(dto.presidentId ? { presidentId: dto.presidentId } : {}),
       },
       select: publicUserSelect,
     })
@@ -186,9 +188,11 @@ export class UsersService {
         ...(dto.phone !== undefined ? { phone: dto.phone || null } : {}),
         ...(dto.roleId ? { roleId: dto.roleId } : {}),
         ...(dto.departmentId ? { departmentId: dto.departmentId } : {}),
-        ...(roleName === 'PRESIDENTE_BARRIO'
-          ? { barrioId: dto.barrioId ?? current.barrioId }
-          : { barrioId: null }),
+        ...(dto.barrioId !== undefined ? { barrioId: dto.barrioId } : {}),
+        ...(dto.presidentId !== undefined ? { presidentId: dto.presidentId } : {}),
+        ...(roleName === 'PRESIDENTE_BARRIO' && !dto.barrioId && !current.barrioId
+          ? { barrioId: null }
+          : {}),
         ...(dto.password
           ? { passwordHash: await bcrypt.hash(dto.password, 12) }
           : {}),

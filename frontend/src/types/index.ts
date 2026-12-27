@@ -1,9 +1,11 @@
 export type Priority = 'P1' | 'P2' | 'P3' | 'P4'
 
 export type IncidentStatus =
-  | 'PENDIENTE'
-  | 'EN_PROCESO'
-  | 'ATENDIDA'
+  | 'EN_VERIFICACION'
+  | 'EN_ATENCION'
+  | 'SOLUCIONADA'
+  | 'REQUIERE_NUEVA_VERIFICACION'
+  | 'CERRADA'
   | 'RECHAZADA'
 
 export interface CategoryRef {
@@ -61,6 +63,16 @@ export interface Category {
   name: string
   description?: string | null
   color: string
+  icon?: string | null
+  active: boolean
+}
+
+export interface IncidentType {
+  id: string
+  name: string
+  description?: string | null
+  categoryId: string
+  category: { id: string; name: string }
   active: boolean
 }
 
@@ -75,6 +87,44 @@ export interface Barrio {
   name: string
   active: boolean
   president?: UserBrief | null
+  activePresident?: President | null
+}
+
+export interface President {
+  id: string
+  fullName: string
+  documentId: string | null
+  email: string | null
+  phone: string | null
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PresidentAssignment {
+  id: string
+  presidentId: string
+  barrioId: string
+  startedAt: string
+  endedAt: string | null
+  isActive: boolean
+  president: President
+  barrio: { id: string; name: string }
+}
+
+export interface UserRow {
+  id: string
+  email: string
+  fullName: string
+  phone: string | null
+  avatarUrl: string | null
+  active: boolean
+  lastLoginAt: string | null
+  createdAt: string
+  role: { id: string; name: string }
+  department: { id: string; name: string } | null
+  barrio: { id: string; name: string } | null
+  president: { id: string; fullName: string; email: string; active: boolean } | null
 }
 
 export interface ApiEnvelope<T> {
@@ -137,6 +187,7 @@ export interface IncidentRow {
   assignedAt: string | null
   resolvedAt: string | null
   category: CategoryRef
+  incidentType: { id: string; name: string } | null
   department: { id: string; name: string } | null
   assignee: { id: string; fullName: string } | null
 }
@@ -155,11 +206,19 @@ export interface UserBrief {
 export interface AssignmentEntry {
   id: string
   active: boolean
+  status?: string
   observations: string | null
   assignedAt: string
+  verificationExists?: boolean | null
+  verificationNotes?: string | null
+  resolutionStatus?: 'RESUELTA' | 'NO_RESUELTA' | 'SOLO_VERIFICADA' | null
+  submittedAt?: string | null
+  reviewedAt?: string | null
+  reviewNotes?: string | null
   department: { id: string; name: string }
-  assignee: { id: string; fullName: string } | null
+  assignee: { id: string; fullName: string; email?: string } | null
   assignedBy: { id: string; fullName: string }
+  reviewedBy?: { id: string; fullName: string } | null
 }
 
 export interface StatusHistoryEntry {
@@ -179,14 +238,17 @@ export interface HistoryEntry {
   actor: { id: string; fullName: string } | null
 }
 
-export interface IncidentDetail extends Omit<IncidentRow, 'department' | 'assignee'> {
+export interface IncidentDetail extends Omit<IncidentRow, 'department' | 'assignee' | 'incidentType'> {
   description: string
+  incidentType: { id: string; name: string } | null
   priorityScore: number | null
   priorityValidationNotes: string | null
   validatedAt: string | null
   validatedBy: UserBrief | null
   registeredBy: UserBrief | null
-  originReport: { id: string; trackingCode: string; createdAt: string } | null
+  closedAt?: string | null
+  closedBy?: UserBrief | null
+  originReport: { id: string; trackingCode: string; createdAt: string; barrio?: { id: string; name: string } | null } | null
   department: { id: string; name: string } | null
   assignee: UserBrief | null
   assignments: AssignmentEntry[]
@@ -256,6 +318,11 @@ export type NotificationType =
   | 'NUEVA_ASIGNACION'
   | 'CAMBIO_ESTADO'
   | 'INCIDENCIA_ATENDIDA'
+  | 'VERIFICACION_ENVIADA'
+  | 'VERIFICACION_APROBADA'
+  | 'VERIFICACION_RECHAZADA'
+  | 'NUEVA_VERIFICACION_SOLICITADA'
+  | 'INCIDENCIA_CERRADA'
 
 export interface AppNotification {
   id: string

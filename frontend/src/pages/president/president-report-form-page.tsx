@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -15,8 +15,11 @@ import {
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Category } from '../../types'
-import { fetchCategories } from '../../services/catalogs.service'
+import type { Category, IncidentType } from '../../types'
+import {
+  fetchCategories,
+  fetchIncidentTypes,
+} from '../../services/catalogs.service'
 import { useApiQuery } from '../../hooks/use-api-query'
 import { getApiErrorMessage } from '../../services/api-client'
 import {
@@ -44,6 +47,7 @@ const urgencyLabels = ['Baja', 'Moderada', 'Media', 'Alta', 'Muy alta']
 
 const reportSchema = z.object({
   categoryId: z.string().min(1, 'Seleccione una categoría'),
+  incidentTypeId: z.string().optional(),
   title: z.string().min(3, 'Mínimo 3 caracteres').max(150),
   description: z
     .string()
@@ -75,6 +79,10 @@ export function PresidentReportFormPage() {
     [],
   )
 
+  const [incidentTypes, setIncidentTypes] = useState<IncidentType[]>([])
+  const [selectedIncidentTypeId, setSelectedIncidentTypeId] = useState('')
+  void selectedIncidentTypeId
+
   const {
     register,
     handleSubmit,
@@ -86,6 +94,7 @@ export function PresidentReportFormPage() {
     resolver: zodResolver(reportSchema),
     defaultValues: {
       categoryId: '',
+      incidentTypeId: '',
       title: '',
       description: '',
       problemType: '',
@@ -96,10 +105,24 @@ export function PresidentReportFormPage() {
     },
   })
 
-  const latitude = watch('latitude')
-  const longitude = watch('longitude')
-  const selectedCategory = watch('categoryId')
-  const urgency = watch('perceivedUrgency')
+  const categoryId = watch('categoryId')
+
+  // Cargar tipos de incidencia cuando cambia la categoría
+  useEffect(() => {
+    if (!categoryId) {
+      setIncidentTypes([])
+      setSelectedIncidentTypeId('')
+      setValue('incidentTypeId', '')
+      return
+    }
+    void fetchIncidentTypes({ categoryId }, undefined).then((types) => {
+      setIncidentTypes(types)
+      if (types.length === 0) {
+        setSelectedIncidentTypeId('')
+        setValue('incidentTypeId', '')
+      }
+    })
+  }, [categoryId, setValue])
 
   const updateLocation = async (lat: number, lng: number) => {
     setValue('latitude', Number(lat.toFixed(6)))
@@ -169,6 +192,9 @@ export function PresidentReportFormPage() {
       formData.append('title', values.title)
       formData.append('description', values.description)
       formData.append('categoryId', values.categoryId)
+      if (values.incidentTypeId) {
+        formData.append('incidentTypeId', values.incidentTypeId)
+      }
       formData.append('latitude', String(values.latitude))
       formData.append('longitude', String(values.longitude))
       formData.append('perceivedUrgency', String(values.perceivedUrgency))
@@ -253,15 +279,15 @@ export function PresidentReportFormPage() {
     )
   }
 
+  const activeBarrio = user?.barrio?.name ?? '(sin barrio asignado)'
+
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="mx-auto max-w-2xl space-y-4" noValidate>
       <div className="text-center">
         <h1 className="text-2xl font-bold text-slate-800">Reportar una incidencia</h1>
         <p className="mt-1 text-sm text-slate-500">
           Reporte como presidente del barrio{' '}
-          <span className="font-semibold text-brand-800">
-            {user?.barrio?.name ?? '(sin barrio asignado)'}
-          </span>
+          <span className="font-semibold text-brand-800">{activeBarrio}</span>
           .
         </p>
       </div>
@@ -286,12 +312,10 @@ export function PresidentReportFormPage() {
                   key={category.id}
                   type="button"
                   onClick={() =>
-                    setValue('categoryId', category.id, {
-                      shouldValidate: true,
-                    })
+                    setValue('categoryId', category.id, { shouldValidate: true })
                   }
                   className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition-all ${
-                    selectedCategory === category.id
+                    categoryId === category.id
                       ? 'border-brand-600 bg-brand-50 text-brand-900 ring-1 ring-brand-600'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
                   }`}
@@ -310,10 +334,41 @@ export function PresidentReportFormPage() {
         )}
       </Section>
 
+      {/* Selector de tipo de incidencia (subcategoría) */}
+      {categoryId && (
+        <Section letter="A1" title="Tipo de incidencia" icon={Megaphone}>
+          {incidentTypes.length === 0 && categoryId ? (
+            <p className="text-xs text-slate-500">
+              No hay tipos de incidencia definidos para esta categoría.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {incidentTypes.map((type) => (
+                <button
+                  key={type.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedIncidentTypeId(type.id)
+                    setValue('incidentTypeId', type.id, { shouldValidate: true })
+                  }}
+                  className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition-all ${
+                    selectedIncidentTypeId === type.id
+                      ? 'border-brand-600 bg-brand-50 text-brand-900 ring-1 ring-brand-600'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="truncate">{type.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </Section>
+      )}
+
       <Section letter="B" title="Descripción del problema" icon={Megaphone}>
         <div className="space-y-3">
           <FormField label="Título de la incidencia" htmlFor="title" error={errors.title?.message}>
-            <Input id="title" placeholder="Ej. Luminaria apagada en la Av. Amazonas" {...register('title')} />
+            <Input id="title" placeholder="Ej. Señal de tránsito dañada en la Av. Amazonas" {...register('title')} />
           </FormField>
           <FormField label="Descripción detallada" htmlFor="description" error={errors.description?.message}>
             <Textarea
@@ -324,7 +379,7 @@ export function PresidentReportFormPage() {
             />
           </FormField>
           <FormField label="Tipo de problema (opcional)" htmlFor="problemType" error={errors.problemType?.message}>
-            <Input id="problemType" placeholder="Ej. fuga, bache, luminaria apagada, basura acumulada" {...register('problemType')} />
+            <Input id="problemType" placeholder="Ej. fuga, bache, señal caída, basura acumulada" {...register('problemType')} />
           </FormField>
           <div>
             <p className="mb-1 text-xs font-medium text-slate-600">
@@ -333,6 +388,7 @@ export function PresidentReportFormPage() {
             <div className="flex flex-wrap gap-1.5">
               {urgencyLabels.map((label, index) => {
                 const value = index + 1
+                const urgency = watch('perceivedUrgency')
                 return (
                   <button
                     key={label}
@@ -364,14 +420,14 @@ export function PresidentReportFormPage() {
             </Button>
           </div>
           <LocationPicker
-            latitude={latitude}
-            longitude={longitude}
+            latitude={watch('latitude')}
+            longitude={watch('longitude')}
             onChange={(lat, lng) => void updateLocation(lat, lng)}
           />
           <FormField
             label="Dirección aproximada (opcional)"
             htmlFor="address"
-            hint={`Coordenadas: ${latitude.toFixed(5)}, ${longitude.toFixed(5)} · La dirección se completa automáticamente al mover el marcador`}
+            hint={`Coordenadas: ${watch('latitude').toFixed(5)}, ${watch('longitude').toFixed(5)} · La dirección se completa automáticamente al mover el marcador`}
             error={errors.address?.message}
           >
             <Input id="address" placeholder="Se completa automáticamente" {...register('address')} />

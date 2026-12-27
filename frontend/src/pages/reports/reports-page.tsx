@@ -49,17 +49,18 @@ import { Input } from '../../components/ui/input'
 import { Select } from '../../components/ui/select'
 
 const statuses: IncidentStatus[] = [
-  'PENDIENTE',
-  'EN_PROCESO',
-  'ATENDIDA',
-  'RECHAZADA',
+  'EN_VERIFICACION','EN_ATENCION','SOLUCIONADA',
+  'REQUIERE_NUEVA_VERIFICACION',
+  'CERRADA','RECHAZADA',
 ]
 const priorities: Priority[] = ['P1', 'P2', 'P3', 'P4']
 
 const statusHex: Record<IncidentStatus, string> = {
-  PENDIENTE: '#f59e0b',
-  EN_PROCESO: '#3b82f6',
-  ATENDIDA: '#10b981',
+  EN_VERIFICACION: '#3b82f6',
+  EN_ATENCION: '#f59e0b',
+  SOLUCIONADA: '#14b8a6',
+  REQUIERE_NUEVA_VERIFICACION: '#f97316',
+  CERRADA: '#10b981',
   RECHAZADA: '#64748b',
 }
 

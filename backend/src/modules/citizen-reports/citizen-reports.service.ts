@@ -49,6 +49,8 @@ export class CitizenReportsService {
         phone: true,
         barrioId: true,
         barrio: { select: { id: true, name: true, active: true } },
+        presidentId: true,
+        president: { select: { id: true, fullName: true, email: true, active: true } },
         role: { select: { name: true } },
       },
     })
@@ -60,6 +62,37 @@ export class CitizenReportsService {
         'Solo los presidentes de barrio pueden registrar y consultar reportes de barrio',
       )
     }
+
+    // Nuevo sistema: buscar asignación activa del presidente
+    if (user.presidentId) {
+      const activeAssignment = await this.prisma.presidentAssignment.findFirst({
+        where: {
+          presidentId: user.presidentId,
+          isActive: true,
+          president: { active: true },
+        },
+        include: {
+          barrio: { select: { id: true, name: true, active: true } },
+        },
+      })
+      if (!activeAssignment) {
+        throw new BadRequestException(
+          'No tiene una asignación presidencial activa. Contacte al administrador.',
+        )
+      }
+      if (!activeAssignment.barrio.active) {
+        throw new BadRequestException(
+          'El barrio asignado está inactivo. Contacte al administrador.',
+        )
+      }
+      return {
+        ...user,
+        barrioId: activeAssignment.barrio.id,
+        barrio: activeAssignment.barrio,
+      }
+    }
+
+    // Compatibilidad: usar barrioId directo del usuario
     if (!user.barrioId || !user.barrio) {
       throw new BadRequestException(
         'No tiene un barrio asignado. Contacte al administrador.',
@@ -87,6 +120,22 @@ export class CitizenReportsService {
       throw new BadRequestException('La categoría no existe o está inactiva')
     }
 
+    let incidentType: { id: string; name: string; categoryId: string; active: boolean } | null = null
+    if (dto.incidentTypeId) {
+      incidentType = await this.prisma.incidentType.findUnique({
+        where: { id: dto.incidentTypeId },
+        select: { id: true, name: true, categoryId: true, active: true },
+      })
+      if (!incidentType || !incidentType.active) {
+        throw new BadRequestException('El tipo de incidencia no existe o está inactivo')
+      }
+      if (incidentType.categoryId !== dto.categoryId) {
+        throw new BadRequestException(
+          'El tipo de incidencia no pertenece a la categoría seleccionada',
+        )
+      }
+    }
+
     const trackingCode = await this.generateTrackingCode()
 
     const outcome = await this.priorityEngine.assess({
@@ -109,6 +158,7 @@ export class CitizenReportsService {
           description: dto.description,
           problemType: dto.problemType,
           categoryId: dto.categoryId,
+          ...(incidentType ? { incidentTypeId: incidentType.id } : {}),
           latitude: dto.latitude,
           longitude: dto.longitude,
           address: dto.address,
@@ -188,14 +238,14 @@ export class CitizenReportsService {
       throw error
     })
 
-    await this.notifications.notifyRoles(['ADMIN', 'SUPERVISOR'], {
+    await this.notifications.notifyRoles(['ENCARGADO', 'ADMIN'], {
       type: 'NUEVO_REPORTE_CIUDADANO',
       title: 'Nuevo reporte de presidente de barrio',
       message: `Se recibió el reporte ${result.trackingCode} (${result.incidentCode}) del barrio ${president.barrio?.name} y requiere revisión.`,
       incidentId: result.incidentId,
     })
     if (outcome.suggestedPriority === 'P1') {
-      await this.notifications.notifyRoles(['ADMIN', 'SUPERVISOR'], {
+      await this.notifications.notifyRoles(['ENCARGADO', 'ADMIN'], {
         type: 'INCIDENCIA_CRITICA',
         title: 'Reporte de barrio crítico',
         message: `El reporte ${result.trackingCode} fue clasificado como P1 - CRÍTICA${

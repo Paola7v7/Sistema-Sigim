@@ -3,27 +3,32 @@ import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
   CalendarClock,
+  CheckCircle2,
   ClipboardList,
   History,
   ImageOff,
   MapPin,
   Pencil,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   UserRound,
+  XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type {
   IncidentDetail,
-  IncidentStatus,
   Priority,
   PriorityValidationStatus,
 } from '../../types'
 import {
   assessIncidentPriority,
   assignIncident,
-  changeIncidentStatus,
+  closeIncident,
   fetchIncident,
+  reopenIncident,
+  reviewAssignmentVerification,
+  submitTechnicalValidation,
   validateIncidentPriority,
 } from '../../services/incidents.service'
 import {
@@ -36,7 +41,7 @@ import { getApiErrorMessage } from '../../services/api-client'
 import { apiClient } from '../../services/api-client'
 import { useAuth } from '../../contexts/auth-context'
 import { formatDate, formatDateTime } from '../../lib/format'
-import { priorityMeta, statusMeta } from '../../lib/labels'
+import { formatAuditAction, formatAuditDescription, priorityMeta, statusMeta } from '../../lib/labels'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { Select } from '../../components/ui/select'
@@ -46,7 +51,7 @@ import { ErrorState } from '../../components/shared/state-panels'
 import { FormField } from '../../components/shared/form-field'
 import { IncidentFormDialog } from './incident-form-dialog'
 
-const statuses = Object.keys(statusMeta) as IncidentStatus[]
+
 const priorities: Priority[] = ['P1', 'P2', 'P3', 'P4']
 
 const validationLabels: Record<PriorityValidationStatus, string> = {
@@ -59,18 +64,18 @@ export function IncidentDetailPage() {
   const { id = '' } = useParams()
   const { user } = useAuth()
   const role = user?.role ?? ''
-  const canValidate = role === 'ADMIN' || role === 'SUPERVISOR'
-  const canAssign = role === 'ADMIN' || role === 'SUPERVISOR'
-  const canChangeStatus = canAssign || role === 'OPERADOR'
+  const isManager = role === 'ADMIN' || role === 'ENCARGADO'
+  const canValidate = isManager
+  const canAssign = isManager
+  const canValidateTechnical = isManager
+  const canReviewSolution = isManager
+  const basePath = '/admin'
 
   const [tab, setTab] = useState<'historial' | 'auditoria' | 'asignaciones'>(
     'historial',
   )
   const [editOpen, setEditOpen] = useState(false)
-  const [statusForm, setStatusForm] = useState<{
-    status: IncidentStatus | ''
-    observation: string
-  }>({ status: '', observation: '' })
+  const [validationObservation, setValidationObservation] = useState('')
   const [priorityForm, setPriorityForm] = useState<{
     mode: 'APROBAR' | 'MODIFICAR'
     priority: Priority | ''
@@ -78,9 +83,11 @@ export function IncidentDetailPage() {
   }>({ mode: 'APROBAR', priority: '', notes: '' })
   const [assignForm, setAssignForm] = useState({
     departmentId: '',
-    assigneeId: '',
+    assigneeIds: [] as string[],
     observations: '',
   })
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({})
+  const [closeObservation, setCloseObservation] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
 
   const detail = useApiQuery(
@@ -111,8 +118,8 @@ export function IncidentDetailPage() {
     ? incident.validatedPriority ?? incident.suggestedPriority
     : null
 
-  const activeAssignment = useMemo(
-    () => incident?.assignments.find((assignment) => assignment.active),
+  const activeAssignments = useMemo(
+    () => (incident?.assignments ?? []).filter((assignment) => assignment.active),
     [incident],
   )
 
@@ -166,7 +173,7 @@ export function IncidentDetailPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <Link
-          to="/admin/incidencias"
+          to={`${basePath}/incidencias`}
           className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-brand-700"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Incidencias
@@ -183,14 +190,16 @@ export function IncidentDetailPage() {
           </Badge>
         )}
         <Badge variant="muted">{validationLabels[incident.priorityValidationStatus]}</Badge>
-        <Button
-          variant="outline"
-          size="sm"
-          className="ml-auto"
-          onClick={() => setEditOpen(true)}
-        >
-          <Pencil /> Editar datos
-        </Button>
+        {isManager && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            onClick={() => setEditOpen(true)}
+          >
+            <Pencil /> Editar datos
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -300,15 +309,13 @@ export function IncidentDetailPage() {
                     {incident.history.map((entry) => (
                       <li key={entry.id} className="rounded-lg border border-slate-100 px-3 py-2 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-slate-700">{entry.action}</span>
-                          <span className="text-[11px] text-slate-400">
-                            {formatDateTime(entry.createdAt)}
-                          </span>
+                          <span className="font-medium text-slate-700">{formatAuditAction(entry.action)}</span>
+                          <span className="text-[11px] text-slate-400">{formatDateTime(entry.createdAt)}</span>
                         </div>
                         <p className="mt-0.5 text-[11px] text-slate-500">
-                          {entry.actor?.fullName ?? 'Sistema'} ·{' '}
-                          {JSON.stringify(entry.changes)}
+                          {entry.actor?.fullName ?? 'Sistema'}{(entry.actor as any)?.role?.name ? ` (${(entry.actor as any).role.name})` : ((entry.actor as any)?.roleName ? ` (${(entry.actor as any).roleName})` : '')}
                         </p>
+                        <p className="mt-2 text-[11px] text-slate-600">{formatAuditDescription(entry.action, entry.changes as any)}</p>
                       </li>
                     ))}
                   </ul>
@@ -318,23 +325,120 @@ export function IncidentDetailPage() {
                   <Empty text="Sin asignaciones registradas." />
                 ) : (
                   <ul className="space-y-2">
-                    {incident.assignments.map((assignment) => (
-                      <li key={assignment.id} className="rounded-lg border border-slate-100 px-3 py-2 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-slate-700">
-                            {assignment.department.name}
-                            {assignment.assignee ? ` · ${assignment.assignee.fullName}` : ''}
-                          </span>
-                          {assignment.active && <Badge variant="muted">Activa</Badge>}
-                        </div>
-                        {assignment.observations && (
-                          <p className="mt-0.5 text-slate-500">{assignment.observations}</p>
-                        )}
-                        <p className="mt-0.5 text-[11px] text-slate-400">
-                          {formatDateTime(assignment.assignedAt)} · por {assignment.assignedBy.fullName}
-                        </p>
-                      </li>
-                    ))}
+                    {incident.assignments.map((assignment) => {
+                      const canReview =
+                        canReviewSolution &&
+                        incident.status === 'SOLUCIONADA' &&
+                        assignment.active &&
+                        (assignment.status === 'VERIFICACION_ENVIADA' || assignment.status === 'PENDIENTE')
+                      const note = reviewNotes[assignment.id] ?? ''
+                      return (
+                        <li key={assignment.id} className="rounded-lg border border-slate-100 px-3 py-2 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-slate-700">
+                              {assignment.department.name}
+                              {assignment.assignee ? ` · ${assignment.assignee.fullName}` : ''}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {assignment.status && <Badge variant="muted">{assignment.status.replaceAll('_', ' ')}</Badge>}
+                              {assignment.active ? <Badge variant="muted">Activa</Badge> : <Badge variant="outline">Inactiva</Badge>}
+                            </div>
+                          </div>
+                          {assignment.observations && (
+                            <p className="mt-0.5 text-slate-500">Obs. asignación: {assignment.observations}</p>
+                          )}
+                          {(assignment.verificationNotes || assignment.resolutionStatus) && (
+                            <p className="mt-1 text-slate-600">
+                              Verificaci?n: {assignment.verificationExists === false ? 'No existe / no procede' : 'Existe / confirmada'}
+                              {assignment.resolutionStatus
+                                ? ` ? Resultado: ${
+                                    assignment.resolutionStatus === 'RESUELTA'
+                                      ? 'Resuelta'
+                                      : assignment.resolutionStatus === 'NO_RESUELTA'
+                                        ? 'No resuelta'
+                                        : 'Solo verificada'
+                                  }`
+                                : ''}
+                              {assignment.verificationNotes ? ` ? ${assignment.verificationNotes}` : ''}
+                            </p>
+                          )}
+                          {assignment.reviewNotes && (
+                            <p className="mt-1 text-slate-500">Revisión: {assignment.reviewNotes}</p>
+                          )}
+                          <p className="mt-0.5 text-[11px] text-slate-400">
+                            {formatDateTime(assignment.assignedAt)} · por {assignment.assignedBy.fullName}
+                            {assignment.submittedAt ? ` · enviada ${formatDateTime(assignment.submittedAt)}` : ''}
+                            {assignment.reviewedBy ? ` · revisada por ${assignment.reviewedBy.fullName}` : ''}
+                          </p>
+
+                          {canReview && (
+                            <div className="mt-2 space-y-2 border-t border-slate-100 pt-2">
+                              <Textarea
+                                rows={2}
+                                placeholder="Observación de revisión (obligatoria para rechazar/nueva verificación)"
+                                value={note}
+                                onChange={(e) => setReviewNotes((prev) => ({ ...prev, [assignment.id]: e.target.value }))}
+                              />
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  size="sm"
+                                  disabled={busy !== null}
+                                  onClick={() =>
+                                    run(
+                                      `approve-${assignment.id}`,
+                                      () =>
+                                        reviewAssignmentVerification(incident.id, assignment.id, {
+                                          decision: 'APROBAR',
+                                          observations: note || undefined,
+                                        }),
+                                      'Verificación aprobada',
+                                    )
+                                  }
+                                >
+                                  <CheckCircle2 /> Aprobar
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy !== null || note.trim().length < 3}
+                                  onClick={() =>
+                                    run(
+                                      `retry-${assignment.id}`,
+                                      () =>
+                                        reviewAssignmentVerification(incident.id, assignment.id, {
+                                          decision: 'REQUIERE_NUEVA_VERIFICACION',
+                                          observations: note,
+                                        }),
+                                      'Se solicitó nueva verificación',
+                                    )
+                                  }
+                                >
+                                  <RefreshCw /> Nueva verificación
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy !== null || note.trim().length < 3}
+                                  onClick={() =>
+                                    run(
+                                      `reject-${assignment.id}`,
+                                      () =>
+                                        reviewAssignmentVerification(incident.id, assignment.id, {
+                                          decision: 'RECHAZAR',
+                                          observations: note,
+                                        }),
+                                      'Verificación rechazada',
+                                    )
+                                  }
+                                >
+                                  <XCircle /> Rechazar
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
                   </ul>
                 ))}
             </div>
@@ -523,64 +627,24 @@ export function IncidentDetailPage() {
             )}
           </section>
 
-          {canChangeStatus && (
+          {canValidateTechnical && incident.status === 'EN_VERIFICACION' && (
             <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                <ClipboardList className="h-4 w-4 text-brand-600" /> Cambiar estado
+                <ClipboardList className="h-4 w-4 text-brand-600" /> Validación técnica
               </h2>
+              <p className="mt-1 text-xs text-slate-500">Confirma si la incidencia es válida. Si no procede, registra una justificación.</p>
               <div className="mt-3 space-y-2">
-                <FormField label="Nuevo estado">
-                  <Select
-                    value={statusForm.status}
-                    onChange={(event) =>
-                      setStatusForm((form) => ({
-                        ...form,
-                        status: event.target.value as IncidentStatus,
-                      }))
-                    }
-                  >
-                    <option value="">Seleccione…</option>
-                    {statuses
-                      .filter((status) => status !== incident.status)
-                      .map((status) => (
-                        <option key={status} value={status}>
-                          {statusMeta[status].label}
-                        </option>
-                      ))}
-                  </Select>
+                <FormField label="Observación / justificación">
+                  <Textarea rows={2} value={validationObservation} onChange={(event) => setValidationObservation(event.target.value)} />
                 </FormField>
-                <FormField label="Observación (obligatoria)">
-                  <Textarea
-                    rows={2}
-                    value={statusForm.observation}
-                    onChange={(event) =>
-                      setStatusForm((form) => ({
-                        ...form,
-                        observation: event.target.value,
-                      }))
-                    }
-                  />
-                </FormField>
-                <Button
-                  size="sm"
-                  className="w-full"
-                  disabled={
-                    busy !== null || !statusForm.status || statusForm.observation.trim().length < 5
-                  }
-                  onClick={() =>
-                    run(
-                      'status',
-                      () =>
-                        changeIncidentStatus(incident.id, {
-                          status: statusForm.status as IncidentStatus,
-                          observation: statusForm.observation,
-                        }),
-                      'Estado actualizado',
-                    )
-                  }
-                >
-                  Registrar cambio
-                </Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button size="sm" disabled={busy !== null} onClick={() => run('validate-ok', () => submitTechnicalValidation(incident.id, { isValid: true, observation: validationObservation || undefined }), 'Incidencia validada y pasada a atención')}>
+                    Validar
+                  </Button>
+                  <Button size="sm" variant="destructive" disabled={busy !== null || validationObservation.trim().length < 3} onClick={() => run('validate-reject', () => submitTechnicalValidation(incident.id, { isValid: false, observation: validationObservation }), 'Incidencia rechazada')}>
+                    Rechazar
+                  </Button>
+                </div>
               </div>
             </section>
           )}
@@ -588,13 +652,17 @@ export function IncidentDetailPage() {
           {canAssign && (
             <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                <UserRound className="h-4 w-4 text-brand-600" /> Asignación manual
+                <UserRound className="h-4 w-4 text-brand-600" /> Asignación de técnicos
               </h2>
-              {activeAssignment && (
-                <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
-                  Actual: {activeAssignment.department.name}
-                  {activeAssignment.assignee ? ` · ${activeAssignment.assignee.fullName}` : ''}
-                </p>
+              {activeAssignments.length > 0 && (
+                <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+                  <p className="font-medium text-slate-700">Asignaciones activas ({activeAssignments.length})</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {activeAssignments.map((a) => (
+                      <li key={a.id}>{a.department.name}{a.assignee ? ` · ${a.assignee.fullName}` : ''}</li>
+                    ))}
+                  </ul>
+                </div>
               )}
               <div className="mt-3 space-y-2">
                 <FormField label="Dependencia responsable">
@@ -604,7 +672,7 @@ export function IncidentDetailPage() {
                       setAssignForm((form) => ({
                         ...form,
                         departmentId: event.target.value,
-                        assigneeId: '',
+                        assigneeIds: [],
                       }))
                     }
                   >
@@ -619,32 +687,42 @@ export function IncidentDetailPage() {
                   </Select>
                 </FormField>
                 <FormField
-                  label="Funcionario responsable"
+                  label="Técnicos responsables"
                   hint={
                     assignForm.departmentId
                       ? officials.data?.length
-                        ? undefined
-                        : 'Esta dependencia no tiene funcionarios activos'
+                        ? 'Puede seleccionar uno o varios técnicos'
+                        : 'Esta dependencia no tiene usuarios activos'
                       : 'Seleccione primero la dependencia'
                   }
                 >
-                  <Select
-                    value={assignForm.assigneeId}
-                    disabled={!assignForm.departmentId}
-                    onChange={(event) =>
-                      setAssignForm((form) => ({
-                        ...form,
-                        assigneeId: event.target.value,
-                      }))
-                    }
-                  >
-                    <option value="">Sin funcionario</option>
-                    {(officials.data ?? []).map((official) => (
-                      <option key={official.id} value={official.id}>
-                        {official.fullName}
-                      </option>
-                    ))}
-                  </Select>
+                  <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-2">
+                    {(officials.data ?? []).length === 0 ? (
+                      <p className="text-[11px] text-slate-400">Sin técnicos disponibles.</p>
+                    ) : (
+                      (officials.data ?? []).map((official) => {
+                        const checked = assignForm.assigneeIds.includes(official.id)
+                        return (
+                          <label key={official.id} className="flex items-center gap-2 text-xs text-slate-700">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={!assignForm.departmentId}
+                              onChange={(e) =>
+                                setAssignForm((form) => ({
+                                  ...form,
+                                  assigneeIds: e.target.checked
+                                    ? [...form.assigneeIds, official.id]
+                                    : form.assigneeIds.filter((x) => x !== official.id),
+                                }))
+                              }
+                            />
+                            <span>{official.fullName}</span>
+                          </label>
+                        )
+                      })
+                    )}
+                  </div>
                 </FormField>
                 <FormField label="Observaciones">
                   <Textarea
@@ -661,22 +739,82 @@ export function IncidentDetailPage() {
                 <Button
                   size="sm"
                   className="w-full"
-                  disabled={busy !== null || !assignForm.departmentId}
+                  disabled={busy !== null || !assignForm.departmentId || assignForm.assigneeIds.length === 0}
                   onClick={() =>
                     run(
                       'assign',
                       () =>
                         assignIncident(incident.id, {
                           departmentId: assignForm.departmentId,
-                          assigneeId: assignForm.assigneeId || undefined,
+                          assigneeIds: assignForm.assigneeIds,
                           observations: assignForm.observations || undefined,
                         }),
-                      'Incidencia asignada',
+                      'Técnicos asignados',
                     )
                   }
                 >
-                  Asignar
+                  Asignar técnicos
                 </Button>
+              </div>
+            </section>
+          )}
+
+          {isManager && (
+            <section className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                {incident.status === 'CERRADA' ? (
+                  <RotateCcw className="h-4 w-4 text-brand-600" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-brand-600" />
+                )}
+                {incident.status === 'CERRADA' ? 'Reapertura' : 'Cierre de incidencia'}
+              </h2>
+              {incident.closedAt && (
+                <p className="mt-2 text-[11px] text-slate-500">
+                  Cerrada: {formatDateTime(incident.closedAt)}
+                  {incident.closedBy ? ` · ${incident.closedBy.fullName}` : ''}
+                </p>
+              )}
+              <div className="mt-3 space-y-2">
+                <FormField label="Observación (obligatoria)">
+                  <Textarea
+                    rows={2}
+                    value={closeObservation}
+                    onChange={(e) => setCloseObservation(e.target.value)}
+                  />
+                </FormField>
+                {incident.status === 'CERRADA' ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    disabled={busy !== null || closeObservation.trim().length < 3}
+                    onClick={() =>
+                      run(
+                        'reopen',
+                        () => reopenIncident(incident.id, { observation: closeObservation }),
+                        'Incidencia reabierta',
+                      )
+                    }
+                  >
+                    <RotateCcw /> Reabrir incidencia
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    disabled={busy !== null || closeObservation.trim().length < 3 || incident.status !== 'SOLUCIONADA'}
+                    onClick={() =>
+                      run(
+                        'close',
+                        () => closeIncident(incident.id, { observation: closeObservation }),
+                        'Incidencia cerrada',
+                      )
+                    }
+                  >
+                    <CheckCircle2 /> Cerrar incidencia
+                  </Button>
+                )}
               </div>
             </section>
           )}

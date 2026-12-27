@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router
 import { AuthProvider, useAuth } from '../contexts/auth-context'
 import { AdminLayout } from '../layouts/admin-layout'
 import { PresidentLayout } from '../layouts/president-layout'
+import { TecnicoLayout } from '../layouts/tecnico-layout'
 import { LoginPage } from '../pages/auth/login-page'
 import { DashboardPage } from '../pages/dashboard/dashboard-page'
 import { IncidentsPage } from '../pages/incidents/incidents-page'
@@ -15,6 +16,9 @@ import { UsersPage } from '../pages/users/users-page'
 import { SettingsPage } from '../pages/settings/settings-page'
 import { PresidentReportsPage } from '../pages/president/president-reports-page'
 import { PresidentReportFormPage } from '../pages/president/president-report-form-page'
+import { PresidentsPage } from '../pages/president/presidents-page'
+import { TecnicoAssignmentsPage } from '../pages/tecnico/tecnico-assignments-page'
+import { TecnicoIncidentDetailPage } from '../pages/tecnico/tecnico-incident-detail-page'
 import { NotFoundPage } from '../pages/not-found-page'
 
 function RootProviders() {
@@ -25,27 +29,31 @@ function RootProviders() {
   )
 }
 
-const PRESIDENT_ROLE = 'PRESIDENTE_BARRIO'
+const ROLE_HOME: Record<string, string> = {
+  PRESIDENTE_BARRIO: '/presidente',
+  ENCARGADO: '/admin',
+  TECNICO: '/tecnico',
+  ADMIN: '/admin',
+}
+
+function homeFor(role?: string) {
+  return (role && ROLE_HOME[role]) || '/admin'
+}
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth()
   const location = useLocation()
-
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
   return <Outlet />
 }
 
-/** Keeps presidents inside their portal and staff inside the admin panel. */
-function RoleScope({ scope }: { scope: 'admin' | 'president' }) {
+function RoleScope({ allow }: { allow: string[] }) {
   const { user } = useAuth()
-  const isPresident = user?.role === PRESIDENT_ROLE
-  if (scope === 'admin' && isPresident) {
-    return <Navigate to="/presidente" replace />
-  }
-  if (scope === 'president' && !isPresident) {
-    return <Navigate to="/admin" replace />
+  const role = user?.role || ''
+  if (!allow.includes(role)) {
+    return <Navigate to={homeFor(role)} replace />
   }
   return <Outlet />
 }
@@ -54,13 +62,13 @@ export const router = createBrowserRouter([
   {
     element: <RootProviders />,
     children: [
-      { path: '/', element: <Navigate to="/admin" replace /> },
+      { path: '/', element: <Navigate to="/login" replace /> },
       { path: '/login', element: <LoginPage /> },
       {
         element: <RequireAuth />,
         children: [
           {
-            element: <RoleScope scope="admin" />,
+            element: <RoleScope allow={['ADMIN', 'ENCARGADO']} />,
             children: [
               {
                 path: '/admin',
@@ -73,15 +81,30 @@ export const router = createBrowserRouter([
                   { path: 'mapa', element: <MapPage /> },
                   { path: 'categorias', element: <CategoriesPage /> },
                   { path: 'barrios', element: <BarriosPage /> },
+                  { path: 'presidentes', element: <PresidentsPage /> },
                   { path: 'dependencias', element: <DepartmentsPage /> },
                   { path: 'usuarios', element: <UsersPage /> },
                   { path: 'configuracion', element: <SettingsPage /> },
                 ],
               },
+              { path: '/encargado', element: <Navigate to="/admin" replace /> },
             ],
           },
           {
-            element: <RoleScope scope="president" />,
+            element: <RoleScope allow={['TECNICO']} />,
+            children: [
+              {
+                path: '/tecnico',
+                element: <TecnicoLayout />,
+                children: [
+                  { index: true, element: <TecnicoAssignmentsPage /> },
+                  { path: 'incidencias/:id', element: <TecnicoIncidentDetailPage /> },
+                ],
+              },
+            ],
+          },
+          {
+            element: <RoleScope allow={['PRESIDENTE_BARRIO']} />,
             children: [
               {
                 path: '/presidente',

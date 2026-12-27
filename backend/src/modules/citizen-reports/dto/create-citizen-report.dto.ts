@@ -30,6 +30,10 @@ export class CreateCitizenReportDto {
   @IsUUID()
   categoryId!: string
 
+  @IsOptional()
+  @IsUUID()
+  incidentTypeId?: string
+
   @IsLatitude()
   latitude!: number
 

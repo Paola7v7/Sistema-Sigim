@@ -18,6 +18,8 @@ import { CitizenReportsModule } from './modules/citizen-reports/citizen-reports.
 import { GeocodingModule } from './modules/geocoding/geocoding.module.js'
 import { ReportsModule } from './modules/reports/reports.module.js'
 import { SettingsModule } from './modules/settings/settings.module.js'
+import { IncidentTypesModule } from './modules/incident-types/incident-types.module.js'
+import { PresidentsModule } from './modules/presidents/presidents.module.js'
 
 @Module({
   imports: [
@@ -34,6 +36,8 @@ import { SettingsModule } from './modules/settings/settings.module.js'
     RolesModule,
     IncidentsModule,
     CitizenReportsModule,
+    IncidentTypesModule,
+    PresidentsModule,
     GeocodingModule,
     ReportsModule,
     SettingsModule,
